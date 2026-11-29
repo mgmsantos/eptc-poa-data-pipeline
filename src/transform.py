@@ -1,172 +1,244 @@
 import pandas as pd
 from src.config import BRONZE_DIR, SILVER_DIR
 
+# =============================================================================
+# DICIONÁRIOS DE PADRONIZAÇÃO (ALINHADOS AOS DICIONÁRIOS OFICIAIS DA EPTC)
+# =============================================================================
+COLUNAS_COMUNS_RENAME = {
+    "idacidente": "id_acidente",
+    "log1": "logradouro_1",
+    "log2": "logradouro_2",
+    "predial1": "numero_predial",
+    "tipo_acid": "tipo_acidente",
+    "auto": "carro_passeio",
+    "onibus_urb": "onibus_urbano",
+    "onibus_met": "onibus_metropolitano",
+    "onibus_int": "onibus_interurbano",
+    "outro": "outro_veiculo",
+}
 
-def _padronizar_base(df_input: pd.DataFrame) -> pd.DataFrame:
-    """Padroniza nomes de colunas, remove espaços extras e trata campos de data/hora."""
-    df = df_input.copy()
+COLUNAS_ACIDENTES_RENAME = {
+    **COLUNAS_COMUNS_RENAME,
+    "queda_arr": "queda_arroio",
+    "feridos_gr": "feridos_graves",
+    "morte_post": "mortes_posteriores",
+    "noite_dia": "turno",
+    "cont_vit": "possui_vitima",
+}
 
-    df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_")
+COLUNAS_VITIMAS_RENAME = {
+    **COLUNAS_COMUNS_RENAME,
+    "id": "id_vitima",
+    "sit_vitima": "papel_vitima",
+    "periododia": "periodo_dia",
+    "fx_et": "faixa_etaria",
+    "tipo_veic": "tipo_veiculo",
+}
 
+DIAS_SEMANA_PT = {
+    0: "Segunda-feira",
+    1: "Terça-feira",
+    2: "Quarta-feira",
+    3: "Quinta-feira",
+    4: "Sexta-feira",
+    5: "Sábado",
+    6: "Domingo",
+}
+
+VALORES_NAO_INFORMADOS = {
+    "nan",
+    "none",
+    "null",
+    "",
+    "ni",
+    "nao informado",
+    "não informado",
+    "naoinformado",
+    "nao cadastrado",
+    "não cadastrado",
+}
+
+# Limites geográficos aproximados do município de Porto Alegre
+LAT_MIN, LAT_MAX = -30.35, -29.90
+LON_MIN, LON_MAX = -51.35, -50.95
+
+
+# =============================================================================
+# FUNÇÕES AUXILIARES INTERNAS
+# =============================================================================
+def _converter_para_int64(serie: pd.Series) -> pd.Series:
+    return pd.to_numeric(
+        serie.astype("string").str.replace(",", ".", regex=False).str.strip(),
+        errors="coerce",
+    ).astype("Int64")
+
+
+def _padronizar_categoria(serie: pd.Series, capitalizar: bool = True) -> pd.Series:
+    s = serie.astype("string").str.strip()
+    mask_nulo = s.isna() | s.str.lower().isin(VALORES_NAO_INFORMADOS)
+    if capitalizar:
+        s = s.str.lower().str.capitalize()
+    return s.mask(mask_nulo, "Não informado")
+
+
+def _padronizar_base_comum(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+
+    # Remove espaços invisíveis em todas as colunas de texto
     colunas_texto = df.select_dtypes(include=["object", "string"]).columns
     for col in colunas_texto:
-        df[col] = df[col].str.strip()
+        df[col] = df[col].astype("string").str.strip()
 
-    for col_data in ["data_extracao", "data"]:
-        if col_data in df.columns:
-            df[col_data] = pd.to_datetime(df[col_data], errors="coerce")
-
-    if "hora" in df.columns:
-        df["hora"] = pd.to_datetime(
-            df["hora"], format="%H:%M:%S.%f", errors="coerce"
-        ).dt.strftime("%H:%M")
+    # Conversão de datas e proteção contra datas futuras (> data_extracao)
+    if "data_extracao" in df.columns:
+        df["data_extracao"] = pd.to_datetime(df["data_extracao"], errors="coerce")
 
     if "data" in df.columns:
-        df["dia_semana"] = df["data"].dt.day_name()
+        df["data"] = pd.to_datetime(df["data"], errors="coerce")
+        if "data_extracao" in df.columns:
+            mask_futura = df["data"] > df["data_extracao"].dt.normalize()
+            df.loc[mask_futura, "data"] = pd.NaT
+
+        df["dia_semana"] = df["data"].dt.dayofweek.map(DIAS_SEMANA_PT).astype("string")
 
     if "dia_sem" in df.columns:
         df = df.drop(columns=["dia_sem"])
 
+    # Hora limpa no formato HH:MM
+    if "hora" in df.columns:
+        df["hora"] = df["hora"].str.slice(0, 5)
+
+    # Identificador do acidente e número predial (0 -> nulo)
+    if "id_acidente" in df.columns:
+        df["id_acidente"] = _converter_para_int64(df["id_acidente"])
+
+    if "numero_predial" in df.columns:
+        df["numero_predial"] = _converter_para_int64(df["numero_predial"])
+        df.loc[df["numero_predial"] == 0, "numero_predial"] = pd.NA
+
+    # Validação geográfica (não nulo + dentro da área de Porto Alegre)
     if {"latitude", "longitude"}.issubset(df.columns):
-        df["valido_para_mapa"] = df["latitude"].notna() & df["longitude"].notna()
+        df["latitude"] = pd.to_numeric(df["latitude"], errors="coerce")
+        df["longitude"] = pd.to_numeric(df["longitude"], errors="coerce")
+        df["valido_para_mapa"] = (
+            df["latitude"].between(LAT_MIN, LAT_MAX)
+            & df["longitude"].between(LON_MIN, LON_MAX)
+        )
+
+    # Consórcio (nulo indica que não houve ônibus urbano envolvido)
+    if "consorcio" in df.columns:
+        df["consorcio"] = df["consorcio"].fillna("Não se aplica")
 
     return df
 
 
-def _converter_para_int64(df: pd.DataFrame, colunas: list[str]) -> pd.DataFrame:
-    """Converte colunas numéricas (mesmo com vírgula decimal) para Int64 de forma segura."""
-    for col in colunas:
-        if col in df.columns:
-            serie = df[col].astype(str).str.replace(",", ".", regex=False)
-            df[col] = pd.to_numeric(serie, errors="coerce").astype("Int64")
-    return df
-
-
-def _validar_qualidade(df: pd.DataFrame, nome_base: str) -> None:
-    """Trava de segurança antes de gravar a camada Silver."""
+def _validar_qualidade(df: pd.DataFrame, nome_base: str, coluna_pk: str) -> None:
     if df.empty:
-        raise ValueError(f"CRÍTICO: A base '{nome_base}' ficou vazia após a limpeza.")
+        raise ValueError(f"[{nome_base}] DataFrame vazio após transformação.")
+
     if "id_acidente" not in df.columns:
-        raise ValueError(f"CRÍTICO: Coluna 'id_acidente' ausente em '{nome_base}'.")
-    taxa_nulos_id = df["id_acidente"].isna().mean()
-    if taxa_nulos_id > 0.05:
+        raise ValueError(f"[{nome_base}] Coluna obrigatória 'id_acidente' ausente.")
+
+    pct_nulos_id = df["id_acidente"].isna().mean()
+    if pct_nulos_id > 0.05:
         raise ValueError(
-            f"CRÍTICO: {taxa_nulos_id:.1%} dos IDs estão nulos em '{nome_base}'."
+            f"[{nome_base}] Excesso de nulos em 'id_acidente': {pct_nulos_id:.2%}"
+        )
+
+    if coluna_pk in df.columns and df[coluna_pk].duplicated().any():
+        qtd_dup = int(df[coluna_pk].duplicated().sum())
+        raise ValueError(
+            f"[{nome_base}] Encontradas {qtd_dup} chaves duplicadas em '{coluna_pk}'."
         )
 
 
-def limpar_base_acidentes(df_input: pd.DataFrame) -> pd.DataFrame:
-    """Aplica as regras de limpeza para a tabela de acidentes."""
-    df = _padronizar_base(df_input)
+# =============================================================================
+# TRANSFORMAÇÕES POR TABELA
+# =============================================================================
+def limpar_base_acidentes(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
 
-    if "idacidente" in df.columns:
-        df = _converter_para_int64(df, ["idacidente"])
-        coluna_id = df.pop("idacidente")
-        df.insert(0, "id_acidente", coluna_id)
+    # 1. Padronizar nomes das colunas primeiro
+    df.columns = df.columns.str.strip().str.lower()
+    df = df.rename(columns=COLUNAS_ACIDENTES_RENAME)
 
-    df = _converter_para_int64(df, ["predial1", "queda_arr"])
+    # 2. Regras comuns (datas, hora, dia_semana, ID, predial, coordenadas, consórcio)
+    df = _padronizar_base_comum(df)
 
-    df = df.rename(
-        columns={
-            "log1": "logradouro_1",
-            "log2": "logradouro_2",
-            "predial1": "numero_logradouro",
-            "queda_arr": "queda_arroio",
-            "tipo_acid": "tipo_acidente",
-            "auto": "carro_passeio",
-            "onibus_urb": "onibus_urbano",
-            "onibus_met": "onibus_metropolitano",
-            "onibus_int": "onibus_interurbano",
-            "outro": "outro_veiculo",
-            "feridos_gr": "feridos_graves",
-            "morte_post": "morte_posterior",
-            "fatais": "morte_fatal",
-            "cont_vit": "houve_vitima",
-            "ups": "unidade_padrao_severidade"
-        }
-    )
-
-    if "consorcio" in df.columns:
-        df["consorcio"] = df["consorcio"].fillna("Não se aplica")
-
-    col_capitalize = [
-        "sexo",
-        "condicao_vitima",
-        "regiao",
-        "tipo_acidente",
-        "periodo_dia",
-        "tipo_veiculo",
-    ]
-    for col in col_capitalize:
-        if col in df.columns:
-            df[col] = df[col].str.capitalize()
-
-    return df
-
-
-def limpar_base_vitimas(df_input: pd.DataFrame) -> pd.DataFrame:
-    """Aplica as regras de limpeza para a tabela de vítimas."""
-    df = _padronizar_base(df_input)
-
-    df = df.rename(
-        columns={
-            "id": "id_vitima",
-            "idacidente": "id_acidente",
-            "tipo_acid": "tipo_acidente",
-            "sit_vitima": "condicao_vitima",
-            "auto": "carro_passeio",
-            "onibus_urb": "onibus_urbano",
-            "onibus_met": "onibus_metropolitano",
-            "onibus_int": "onibus_interurbano",
-            "outro": "outro_veiculo",
-            "fx_et": "faixa_etaria",
-            "tipo_veic": "tipo_veiculo",
-            "periododia": "periodo_dia",
-            "log1": "logradouro_1",
-            "log2": "logradouro_2"
-        }
-    )
-
-    sujeiras = ["nan", "none", "nao informado", "naoinformado", "nao cadastrado"]
-    colunas_sujeira = [
-        "sexo",
-        "condicao_vitima",
-        "tipo_acidente",
-        "periodo_dia",
-        "tipo_veiculo",
-    ]
-    for col in colunas_sujeira:
-        if col in df.columns:
-            df[col] = (
-                df[col]
-                .fillna("não informado")
-                .astype(str)
-                .str.lower()
-                .replace(sujeiras, "não informado")
+    # 3. Flags binárias para booleano
+    for col_flag in ["queda_arroio", "possui_vitima"]:
+        if col_flag in df.columns:
+            df[col_flag] = (
+                _converter_para_int64(df[col_flag])
+                .map({0: False, 1: True})
+                .astype("boolean")
             )
 
-    col_capitalize = [
-        "sexo",
-        "condicao_vitima",
-        "regiao",
-        "tipo_acidente",
-        "periodo_dia",
-        "tipo_veiculo",
-    ]
-    for col in col_capitalize:
-        if col in df.columns:
-            df[col] = df[col].str.capitalize()
+    # 4. Padronização de categorias textuais
+    for col_cat in ["tipo_acidente", "regiao", "turno"]:
+        if col_cat in df.columns:
+            df[col_cat] = _padronizar_categoria(df[col_cat], capitalizar=True)
 
-    df = _converter_para_int64(df, ["id_acidente", "idade", "predial1"])
+    # 5. Reordenar colocando id_acidente na primeira posição
+    colunas = ["id_acidente"] + [c for c in df.columns if c != "id_acidente"]
+    df = df[colunas]
 
-    if "consorcio" in df.columns:
-        df["consorcio"] = df["consorcio"].fillna("Não se aplica")
-
+    _validar_qualidade(df, nome_base="acidentes", coluna_pk="id_acidente")
     return df
 
 
+def limpar_base_vitimas(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+
+    # 1. Padronizar nomes das colunas primeiro
+    df.columns = df.columns.str.strip().str.lower()
+    df = df.rename(columns=COLUNAS_VITIMAS_RENAME)
+
+    # 2. Regras comuns (datas, hora, dia_semana, ID, predial, coordenadas, consórcio)
+    df = _padronizar_base_comum(df)
+
+    # 3. Tipagem específica e limpeza de idades impossíveis (< 0 ou > 120)
+    if "id_vitima" in df.columns:
+        df["id_vitima"] = _converter_para_int64(df["id_vitima"])
+
+    if "idade" in df.columns:
+        df["idade"] = _converter_para_int64(df["idade"])
+        mask_idade_invalida = (df["idade"] < 0) | (df["idade"] > 120)
+        df.loc[mask_idade_invalida, "idade"] = pd.NA
+
+    # 4. Padronização de categorias textuais
+    for col_cat in ["sexo", "papel_vitima", "regiao", "tipo_acidente", "periodo_dia"]:
+        if col_cat in df.columns:
+            df[col_cat] = _padronizar_categoria(df[col_cat], capitalizar=True)
+
+    if "faixa_etaria" in df.columns:
+        df["faixa_etaria"] = _padronizar_categoria(df["faixa_etaria"], capitalizar=False)
+
+    # 5. Regra de negócio para tipo_veiculo (pedestre não está em veículo)
+    if "tipo_veiculo" in df.columns:
+        s_veic = df["tipo_veiculo"].astype("string").str.strip()
+        mask_vazio = s_veic.isna() | s_veic.str.lower().isin(VALORES_NAO_INFORMADOS)
+        s_veic = s_veic.str.lower().str.capitalize()
+
+        if "papel_vitima" in df.columns:
+            mask_pedestre = mask_vazio & (df["papel_vitima"] == "Pedestre")
+            s_veic = s_veic.mask(mask_pedestre, "Não se aplica")
+            mask_vazio = mask_vazio & ~mask_pedestre
+
+        df["tipo_veiculo"] = s_veic.mask(mask_vazio, "Não informado")
+
+    # 6. Reordenar colocando id_vitima e id_acidente no início
+    inicio = [c for c in ["id_vitima", "id_acidente"] if c in df.columns]
+    df = df[inicio + [c for c in df.columns if c not in inicio]]
+
+    _validar_qualidade(df, nome_base="vitimas", coluna_pk="id_vitima")
+    return df
+
+
+# =============================================================================
+# EXECUTOR DA CAMADA SILVER
+# =============================================================================
 def executar_transformacao() -> None:
-    """Lê os CSVs da camada Bronze, limpa e salva em Parquet na camada Silver."""
     SILVER_DIR.mkdir(parents=True, exist_ok=True)
 
     print("Transformando base de acidentes...")
@@ -174,7 +246,6 @@ def executar_transformacao() -> None:
         BRONZE_DIR / "cat_acidentes.csv", sep=";", low_memory=False
     )
     df_acidentes_silver = limpar_base_acidentes(df_acidentes_raw)
-    _validar_qualidade(df_acidentes_silver, "acidentes")
     df_acidentes_silver.to_parquet(
         SILVER_DIR / "acidentes_silver.parquet", index=False
     )
@@ -185,7 +256,6 @@ def executar_transformacao() -> None:
         BRONZE_DIR / "cat_vitimas.csv", sep=";", low_memory=False
     )
     df_vitimas_silver = limpar_base_vitimas(df_vitimas_raw)
-    _validar_qualidade(df_vitimas_silver, "vitimas")
     df_vitimas_silver.to_parquet(
         SILVER_DIR / "vitimas_silver.parquet", index=False
     )
