@@ -14,7 +14,7 @@ Pipeline de dados automatizado e análise exploratória sobre os sinistros de tr
 ## Principais Resultados
 
 ### 1. Diagnóstico Exploratório (EDA)
-A investigação completa (queries SQL, gráficos e validação de regras de negócio) está documentada em [`notebooks/01_eda.ipynb`](notebooks/01_eda.ipynb).
+A análise exploratória dos dados (queries SQL, gráficos e validação de regras de negócio) está documentada em [`notebooks/01_eda.ipynb`](notebooks/01_eda.ipynb).
 
 - **Escala e letalidade real:** Dos **87.323 sinistros** analisados (01/01/2021 a 30/09/2026), **63,26%** envolvem apenas danos materiais e **6,83%** (`5.962`) resultam em feridos graves ou mortes. Os `447` acidentes fatais causaram **462 óbitos** — sendo **46,5% (`215`) mortes posteriores** (até 30 dias após a ocorrência).
 
