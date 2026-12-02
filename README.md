@@ -80,8 +80,6 @@ Análise Exploratória — notebooks/01_eda.ipynb (SQL + Python)
 └── README.md
 ```
 
-## Como Executar
-
 ## Como Reproduzir o Projeto
 
 Os resultados e gráficos da análise já podem ser visualizados diretamente em [`notebooks/01_eda.ipynb`](notebooks/01_eda.ipynb). Caso queira executar o pipeline e a EDA em seu próprio ambiente:
