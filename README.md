@@ -1,4 +1,4 @@
-# Análise de Sinistros de Trânsito — Porto Alegre (EPTC)
+# Análise de Sinistros de Trânsito - Porto Alegre (EPTC)
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)](https://neon.tech/)
