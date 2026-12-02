@@ -1,3 +1,4 @@
+import unicodedata
 import pandas as pd
 from src.config import BRONZE_DIR, SILVER_DIR
 
@@ -58,6 +59,13 @@ VALORES_NAO_INFORMADOS = {
     "não cadastrado",
 }
 
+# Prefixos oficiais de logradouro utilizados no cadastro da EPTC (Porto Alegre)
+PREFIXOS_OFICIAIS_EPTC = {
+    "AV", "R", "ESTR", "LG", "PCA", "TRAV", "TUN", "BC", "AL", "VDT", "AC",
+    "VA", "VE", "PSG", "PSN", "CA", "DIR", "TRVS", "LE", "TERM", "VIA",
+    "JAR", "ESP", "TREV", "PT", "EST", "PRQ", "RP", "AS", "RTL",
+}
+
 # Limites geográficos aproximados do município de Porto Alegre
 LAT_MIN, LAT_MAX = -30.35, -29.90
 LON_MIN, LON_MAX = -51.35, -50.95
@@ -81,6 +89,29 @@ def _padronizar_categoria(serie: pd.Series, capitalizar: bool = True) -> pd.Seri
     return s.mask(mask_nulo, "Não informado")
 
 
+def _padronizar_logradouro(
+    serie: pd.Series, valor_invalido: str | None = "Não informado"
+) -> pd.Series:
+    """Remove acentos, espaços extras e descarta logradouros fora do padrão oficial."""
+    def _normalizar(val):
+        if pd.isna(val):
+            return None
+        txt = (
+            unicodedata.normalize("NFKD", str(val))
+            .encode("ascii", "ignore")
+            .decode("ascii")
+        )
+        return " ".join(txt.upper().split())
+
+    s = pd.Series(
+        [_normalizar(v) for v in serie], index=serie.index, dtype="string"
+    )
+    primeiro_token = s.str.split().str[0]
+    valido = s.notna() & primeiro_token.isin(PREFIXOS_OFICIAIS_EPTC)
+    fallback = pd.NA if valor_invalido is None else valor_invalido
+    return s.where(valido, fallback).astype("string")
+
+
 def _padronizar_base_comum(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
 
@@ -88,6 +119,23 @@ def _padronizar_base_comum(df: pd.DataFrame) -> pd.DataFrame:
     colunas_texto = df.select_dtypes(include=["object", "string"]).columns
     for col in colunas_texto:
         df[col] = df[col].astype("string").str.strip()
+
+    # Padronização de logradouros (logradouro_2 mantém NA quando não é cruzamento)
+    if "logradouro_1" in df.columns:
+        df["logradouro_1"] = _padronizar_logradouro(
+            df["logradouro_1"], valor_invalido="Não informado"
+        )
+
+    if "logradouro_2" in df.columns:
+        df["logradouro_2"] = _padronizar_logradouro(
+            df["logradouro_2"], valor_invalido=None
+        )
+        if "logradouro_1" in df.columns:
+            mask_dup_log = (
+                df["logradouro_2"].notna()
+                & (df["logradouro_2"] == df["logradouro_1"])
+            )
+            df.loc[mask_dup_log, "logradouro_2"] = pd.NA
 
     # Conversão de datas e proteção contra datas futuras (> data_extracao)
     if "data_extracao" in df.columns:
@@ -162,7 +210,7 @@ def limpar_base_acidentes(df: pd.DataFrame) -> pd.DataFrame:
     df.columns = df.columns.str.strip().str.lower()
     df = df.rename(columns=COLUNAS_ACIDENTES_RENAME)
 
-    # 2. Regras comuns (datas, hora, dia_semana, ID, predial, coordenadas, consórcio)
+    # 2. Regras comuns (logradouros, datas, hora, dia_semana, ID, predial, coordenadas, consórcio)
     df = _padronizar_base_comum(df)
 
     # 3. Flags binárias para booleano
@@ -194,7 +242,7 @@ def limpar_base_vitimas(df: pd.DataFrame) -> pd.DataFrame:
     df.columns = df.columns.str.strip().str.lower()
     df = df.rename(columns=COLUNAS_VITIMAS_RENAME)
 
-    # 2. Regras comuns (datas, hora, dia_semana, ID, predial, coordenadas, consórcio)
+    # 2. Regras comuns (logradouros, datas, hora, dia_semana, ID, predial, coordenadas, consórcio)
     df = _padronizar_base_comum(df)
 
     # 3. Tipagem específica e limpeza de idades impossíveis (< 0 ou > 120)
