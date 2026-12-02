@@ -36,7 +36,7 @@ A modelagem completa, validação de pressupostos e gráficos estão em [`notebo
 - **Solução metodológica:** Implementação de um modelo **Empirical Bayes (Beta-Binomial)** sobre **2.889 vias consolidadas** (excluindo a janela móvel de 60 dias em consolidação):
   - **Validação de pressupostos:** Análise de sensibilidade via correlação de Spearman ($\rho$) em 15 patamares de volume (`n >= 10` até `n >= 1.000`) confirmou que o volume de sinistros não enviesa sistematicamente a taxa de gravidade após a remoção dos zeros amostrais (`n >= 80–100`, $\rho \approx 0$).
   
-  - **Estimação do *Prior* (MLE):** Otimização numérica (`L-BFGS-B`) resultou em $\text{Beta}(\alpha_0 = 3{,}84,\; \beta_0 = 53{,}86)$, com média de referência de **6,66%** e força do *prior* de **$M = 57{,}7$ sinistros equivalentes** (ponto de equilíbrio 50/50 entre o histórico da cidade e os dados próprios da via). O encaixe da curva foi validado visualmente contra as 144 vias de alto volume (`n >= 100`).
+  - **Estimação do *Prior* (MLE):** Obtenção de $\text{Beta}(\alpha_0 = 3{,}84,\; \beta_0 = 53{,}86)$, com média de referência de **6,66%** e força do *prior* de **$M = 57{,}7$ sinistros equivalentes** (ponto de equilíbrio 50/50 entre o histórico da cidade e os dados próprios da via). O encaixe da curva foi validado visualmente contra as 144 vias de alto volume (`n >= 100`).
   
   - **Critério Conservador para Decisão:** As vias foram ordenadas pelo **limite inferior do Intervalo de Credibilidade de 95% (`ic_inf`)**, garantindo **97,5% de confiança estatística** de que o risco real da via supera o piso estimado.
 
