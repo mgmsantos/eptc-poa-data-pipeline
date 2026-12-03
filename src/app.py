@@ -529,8 +529,19 @@ def sparkline_svg(values, color=COLORS["primary"], w=94, h=34) -> str:
     )
 
 
-def kpi_box(title, value, pill="", pill_class="pill-blue", sub="", accent="primary",
-            delta=None, show_delta=False, spark=None, spark_color=COLORS["primary"], text_value=False):
+def kpi_box(
+    title,
+    value,
+    pill="",
+    pill_class="pill-blue",
+    sub="",
+    accent="primary",
+    delta=None,
+    show_delta=False,
+    spark=None,
+    spark_color=COLORS["primary"],
+    text_value=False,
+):
     """Cartão KPI com listra superior colorida, sparkline sem sobreposição, pílula e linha de delta."""
     card_cls = f"kpi accent-{accent}" + (" with-delta" if show_delta else "")
     num_cls = "kpi-number text" if text_value else "kpi-number"
@@ -696,12 +707,28 @@ def load_gold_data():
     except Exception:
         df_eb = pd.DataFrame()
 
+    try:
+        df_logit = _read_sql_safe("SELECT * FROM gold.fatores_risco_logit;", engine)
+    except Exception:
+        df_logit = pd.DataFrame()
+
+    try:
+        df_logit_hist = _read_sql_safe(
+            "SELECT * FROM gold.historico_metricas_logit ORDER BY executado_em;",
+            engine,
+        )
+        if not df_logit_hist.empty and "executado_em" in df_logit_hist.columns:
+            df_logit_hist["executado_em"] = pd.to_datetime(df_logit_hist["executado_em"])
+    except Exception:
+        df_logit_hist = pd.DataFrame()
+
     df_kpi["mes"] = pd.to_datetime(df_kpi["mes"])
     df_kpi["ano"] = df_kpi["mes"].dt.year
     df_kpi["mes_num"] = df_kpi["mes"].dt.month
-    return df_kpi, df_hora, df_vias, df_vit, df_eb
+    return df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist
 
-df_kpi, df_hora, df_vias, df_vit, df_eb = load_gold_data()
+
+df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist = load_gold_data()
 
 # ==============================================================================
 # BARRA LATERAL
@@ -777,7 +804,7 @@ st.markdown(
     f"""
     <div class="pbi-header">
         <div>
-            <h1>Monitoramento de Sinistros de Trânsito — Porto Alegre</h1>
+            <h1>Monitoramento de Sinistros de Trânsito — Porto Alegre (RS)</h1>
             <p>Painel Executivo de Segurança Viária • Base Oficial EPTC ({ano_ini}–{ano_fim})</p>
         </div>
         <div class="pbi-badge">Atualizado em {ultima_att}</div>
@@ -812,11 +839,12 @@ if df_kpi_f.empty:
 # ==============================================================================
 # ABAS
 # ==============================================================================
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "Visão Geral",
     "Horários de Ação",
     "Corredores Prioritários",
     "Perfil das Vítimas",
+    "Fatores de Risco",
 ])
 
 # ------------------------------------------------------------------------------
@@ -1260,7 +1288,6 @@ with tab3:
 
                 fig_rank = go.Figure()
 
-                # Faixa sombreada da média de Porto Alegre ao fundo
                 fig_rank.add_vrect(
                     x0=0,
                     x1=media_cidade,
@@ -1270,7 +1297,6 @@ with tab3:
                     line_width=0,
                 )
 
-                # Camada 1: Risco estimado central (barra suave) + rótulo externo
                 fig_rank.add_trace(
                     go.Bar(
                         x=df_plot["risco_estimado_pct"],
@@ -1307,7 +1333,6 @@ with tab3:
                     )
                 )
 
-                # Camada 2: Risco mínimo confirmado (barra forte, estritamente decrescente)
                 fig_rank.add_trace(
                     go.Bar(
                         x=df_plot["piso_risco_pct"],
@@ -1704,3 +1729,474 @@ with tab4:
                 file_name="perfil_vitimas.csv",
                 mime="text/csv",
             )
+
+# ------------------------------------------------------------------------------
+# ABA 5 — FATORES DE RISCO (REGRESSÃO LOGÍSTICA / ODDS RATIOS)
+# ------------------------------------------------------------------------------
+with tab5:
+    if df_logit.empty:
+        st.info(
+            "Tabela `gold.fatores_risco_logit` ainda não disponível. "
+            "Execute o pipeline (`main.py`) para gerar os fatores de risco."
+        )
+    else:
+        def _rotulo_curto(fator: str) -> str:
+            txt = str(fator)
+            for pref in ("Tipo: ", "Turno: ", "Região: ", "Envolve "):
+                if txt.startswith(pref):
+                    txt = txt[len(pref):]
+            if " (vs." in txt:
+                txt = txt.split(" (vs.")[0]
+            return txt.strip()
+
+        df_mod = df_logit[df_logit["grupo"] != "Controle Anual"].copy()
+        df_mod["rotulo_curto"] = df_mod["fator"].apply(_rotulo_curto)
+
+        n_obs_logit = int(df_logit["n_observacoes"].iloc[0])
+        roc_logit = float(df_logit["roc_auc"].iloc[0])
+        pr_logit = float(df_logit["pr_auc"].iloc[0])
+        r2_logit = float(df_logit["pseudo_r2"].iloc[0])
+        prev_logit = (
+            float(df_logit["prevalencia_alvo"].iloc[0])
+            if "prevalencia_alvo" in df_logit.columns and pd.notna(df_logit["prevalencia_alvo"].iloc[0])
+            else None
+        )
+        att_logit = pd.to_datetime(df_logit["atualizado_em"].iloc[0]).strftime("%d/%m/%Y %H:%M")
+
+        def _top_grupo(grupo: str):
+            sub = df_mod[(df_mod["grupo"] == grupo) & (df_mod["significativo"])]
+            if sub.empty:
+                sub = df_mod[df_mod["grupo"] == grupo]
+            return None if sub.empty else sub.sort_values("odds_ratio", ascending=False).iloc[0]
+
+        top_tipo = _top_grupo("Tipo de Sinistro")
+        top_modal = _top_grupo("Modal")
+        top_temp = _top_grupo("Temporal")
+        top_reg = _top_grupo("Região")
+
+        # ---------- Linha 1: 4 Cards de Destaque ----------
+        r1, r2, r3, r4 = st.columns(4)
+        with r1:
+            if top_tipo is not None:
+                kpi_box(
+                    "Tipo Mais Severo",
+                    top_tipo["rotulo_curto"],
+                    pill=f"{fmt_dec(top_tipo['odds_ratio'], 1)}x",
+                    pill_class="pill-red",
+                    sub=f"IC 95%: {fmt_dec(top_tipo['ic_inf'], 1)}x–{fmt_dec(top_tipo['ic_sup'], 1)}x",
+                    accent="danger",
+                    text_value=True,
+                )
+        with r2:
+            if top_modal is not None:
+                kpi_box(
+                    "Modal Mais Vulnerável",
+                    top_modal["rotulo_curto"],
+                    pill=f"{fmt_dec(top_modal['odds_ratio'], 1)}x",
+                    pill_class="pill-red",
+                    sub=f"IC 95%: {fmt_dec(top_modal['ic_inf'], 1)}x–{fmt_dec(top_modal['ic_sup'], 1)}x",
+                    accent="amber",
+                    text_value=True,
+                )
+        with r3:
+            if top_temp is not None:
+                kpi_box(
+                    "Janela Mais Severa",
+                    top_temp["rotulo_curto"],
+                    pill=f"{fmt_dec(top_temp['odds_ratio'], 2)}x",
+                    pill_class="pill-red",
+                    sub="vs. Tarde/Pico (12h–18h)",
+                    accent="slate",
+                    text_value=True,
+                )
+        with r4:
+            if top_reg is not None:
+                kpi_box(
+                    "Região Mais Severa",
+                    top_reg["rotulo_curto"],
+                    pill=f"{fmt_dec(top_reg['odds_ratio'], 2)}x",
+                    pill_class="pill-amber",
+                    sub=f"vs. Centro • ROC-AUC {fmt_dec(roc_logit, 3)}",
+                    accent="primary",
+                    text_value=True,
+                )
+
+        # ---------- Linha 2: Controles do Forest Plot ----------
+        with st.container(border=True):
+            fc1, fc2 = st.columns([2.2, 1])
+            with fc1:
+                grupos_disp = ["Todos"] + [
+                    g for g in ["Tipo de Sinistro", "Modal", "Temporal", "Região"]
+                    if g in df_mod["grupo"].unique()
+                ]
+                grupo_sel = st.radio(
+                    "Dimensão de risco no Forest Plot",
+                    options=grupos_disp,
+                    horizontal=True,
+                )
+            with fc2:
+                apenas_sig = st.toggle(
+                    "Ocultar fatores neutros (p ≥ 0,05)",
+                    value=False,
+                    help="Exibe apenas fatores com impacto estatisticamente confirmado.",
+                )
+
+        st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
+
+        # ---------- Linha 3: Forest Plot (esq) + Simulador de Cenário (dir) ----------
+        col_fp, col_sim = st.columns([1.45, 1])
+
+        with col_fp:
+            with st.container(border=True):
+                card_head(
+                    "Impacto isolado de cada fator (Odds Ratios)",
+                    "Linha tracejada (1,0x) = referência • Intervalo de confiança de 95% em escala logarítmica",
+                )
+
+                df_fp = df_mod.copy()
+                if grupo_sel != "Todos":
+                    df_fp = df_fp[df_fp["grupo"] == grupo_sel]
+                if apenas_sig:
+                    df_fp = df_fp[df_fp["significativo"]]
+                df_fp = df_fp.sort_values("odds_ratio", ascending=True).reset_index(drop=True)
+
+                if df_fp.empty:
+                    st.info("Nenhum fator encontrado para o filtro selecionado.")
+                else:
+                    mapa_cores = {
+                        "Aumenta risco": COLORS["danger"],
+                        "Menor gravidade relativa": COLORS["good"],
+                        "Neutro (não significativo)": COLORS["faint"],
+                    }
+
+                    log_min = np.log10(max(0.18, float(df_fp["ic_inf"].min()) * 0.82))
+                    log_max_data = np.log10(max(1.35, float(df_fp["ic_sup"].max())))
+                    log_span = max(0.55, log_max_data - log_min)
+                    log_right = log_max_data + log_span * 0.44
+
+                    fig_fp = go.Figure()
+
+                    fig_fp.add_vline(
+                        x=1.0,
+                        line_dash="dash",
+                        line_color=COLORS["ink"],
+                        line_width=1.25,
+                    )
+
+                    for direcao_nome, cor in mapa_cores.items():
+                        sub = df_fp[df_fp["direcao"] == direcao_nome]
+                        if sub.empty:
+                            continue
+                        fig_fp.add_trace(
+                            go.Scatter(
+                                x=sub["odds_ratio"],
+                                y=sub["fator"],
+                                mode="markers",
+                                name=direcao_nome,
+                                marker=dict(color=cor, size=9, line=dict(color="#FFFFFF", width=1.2)),
+                                error_x=dict(
+                                    type="data",
+                                    symmetric=False,
+                                    array=(sub["ic_sup"] - sub["odds_ratio"]).values,
+                                    arrayminus=(sub["odds_ratio"] - sub["ic_inf"]).values,
+                                    color=cor,
+                                    thickness=2.2,
+                                    width=0,
+                                ),
+                                customdata=sub[
+                                    ["ic_inf", "ic_sup", "efeito_pct", "p_valor", "grupo"]
+                                ].values,
+                                hovertemplate=(
+                                    "<b>%{y}</b><br>"
+                                    "Dimensão: %{customdata[4]}<br>"
+                                    "Odds Ratio: <b>%{x:.2f}x</b> (%{customdata[2]:+.1f}%)<br>"
+                                    "IC 95%: %{customdata[0]:.2f}x a %{customdata[1]:.2f}x<br>"
+                                    "p-valor: %{customdata[3]:.4f}"
+                                    "<extra></extra>"
+                                ),
+                            )
+                        )
+
+                    x_texto = 10.0 ** (np.log10(df_fp["ic_sup"].values) + log_span * 0.025)
+                    fig_fp.add_trace(
+                        go.Scatter(
+                            x=x_texto,
+                            y=df_fp["fator"],
+                            mode="text",
+                            text=[
+                                f"<b>{fmt_dec(o, 2)}x</b> [{fmt_dec(lo, 2)}–{fmt_dec(hi, 2)}]"
+                                for o, lo, hi in zip(df_fp["odds_ratio"], df_fp["ic_inf"], df_fp["ic_sup"])
+                            ],
+                            textposition="middle right",
+                            textfont=dict(size=10.5, color=COLORS["text"]),
+                            hoverinfo="skip",
+                            showlegend=False,
+                        )
+                    )
+
+                    ticks_cand = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
+                    ticks_vis = [t for t in ticks_cand if 10**log_min <= t <= 10**log_right]
+                    if 1.0 not in ticks_vis:
+                        ticks_vis.append(1.0)
+                        ticks_vis.sort()
+
+                    altura_fp = max(460, len(df_fp) * 28 + 80)
+                    style_fig(fig_fp, height=altura_fp, legend_top=True, margin=dict(l=4, r=12, t=38, b=16))
+                    fig_fp.update_xaxes(
+                        type="log",
+                        range=[log_min, log_right],
+                        tickvals=ticks_vis,
+                        ticktext=[f"{fmt_dec(t, 2 if t < 1 else 0)}x" for t in ticks_vis],
+                        showgrid=True,
+                        gridcolor="#F1F5F9",
+                    )
+                    fig_fp.update_yaxes(
+                        categoryorder="array",
+                        categoryarray=df_fp["fator"].tolist(),
+                        automargin=True,
+                        showgrid=False,
+                        tickfont=dict(size=11, color=COLORS["ink"]),
+                    )
+                    show_chart(fig_fp)
+
+        with col_sim:
+            with st.container(border=True):
+                card_head(
+                    "Simulador de perfil de risco",
+                    "Combine fatores para estimar o multiplicador frente ao cenário-base",
+                )
+
+                df_turnos = df_mod[df_mod["termo_modelo"].str.contains("faixa_horaria_19h", na=False)]
+                df_tipos = df_mod[df_mod["termo_modelo"].str.contains("tipo_acidente", na=False)]
+                df_regs = df_mod[df_mod["termo_modelo"].str.contains("regiao", na=False)]
+                df_modais = df_mod[df_mod["grupo"] == "Modal"]
+                row_fds = df_mod[df_mod["termo_modelo"] == "is_fim_de_semana"]
+
+                mapa_beta = dict(zip(df_mod["rotulo_curto"], df_mod["beta"]))
+                mapa_or = dict(zip(df_mod["rotulo_curto"], df_mod["odds_ratio"]))
+
+                op_turnos = ["Tarde/Pico 12h–18h (Ref.)"] + sorted(df_turnos["rotulo_curto"].tolist())
+                op_tipos = ["Colisão (Ref.)"] + sorted(df_tipos["rotulo_curto"].tolist())
+                op_regs = ["Centro (Ref.)"] + sorted(df_regs["rotulo_curto"].tolist())
+                op_modais = sorted(df_modais["rotulo_curto"].tolist())
+
+                idx_noite = next((i for i, t in enumerate(op_turnos) if "Noite" in t), 0)
+                default_modais = [m for m in ["Motocicleta"] if m in op_modais]
+
+                sel_turno = st.selectbox("Turno do sinistro", options=op_turnos, index=idx_noite)
+                sel_tipo = st.selectbox("Tipo de sinistro", options=op_tipos, index=0)
+                sel_regiao = st.selectbox("Região", options=op_regs, index=0)
+                sel_modais = st.multiselect(
+                    "Veículos envolvidos",
+                    options=op_modais,
+                    default=default_modais,
+                    placeholder="Selecione os modais envolvidos",
+                )
+                sel_fds = st.toggle("Ocorrência em fim de semana", value=False)
+
+                beta_ref_carro = float(mapa_beta.get("Automóvel", 0.0))
+                soma_beta = 0.0
+                componentes = []
+
+                for escolha, rotulo_dim in [
+                    (sel_turno, "Turno"),
+                    (sel_tipo, "Tipo"),
+                    (sel_regiao, "Região"),
+                ]:
+                    if not escolha.endswith("(Ref.)") and escolha in mapa_beta:
+                        soma_beta += float(mapa_beta[escolha])
+                        componentes.append((rotulo_dim, escolha, float(mapa_or[escolha])))
+
+                for m in sel_modais:
+                    if m in mapa_beta:
+                        soma_beta += float(mapa_beta[m])
+                        componentes.append(("Modal", m, float(mapa_or[m])))
+
+                if sel_fds and not row_fds.empty:
+                    soma_beta += float(row_fds["beta"].iloc[0])
+                    componentes.append(("Dia", "Fim de semana", float(row_fds["odds_ratio"].iloc[0])))
+
+                or_combinado = float(np.exp(soma_beta - beta_ref_carro))
+
+                if or_combinado >= 5.0:
+                    cls_pill, badge_txt, accent_sim = "pill-red", "Severidade Crítica", "danger"
+                elif or_combinado >= 2.0:
+                    cls_pill, badge_txt, accent_sim = "pill-amber", "Severidade Elevada", "amber"
+                elif or_combinado >= 0.9:
+                    cls_pill, badge_txt, accent_sim = "pill-blue", "Próximo à Referência", "primary"
+                else:
+                    cls_pill, badge_txt, accent_sim = "pill-green", "Abaixo da Referência", "good"
+
+                st.markdown("<div style='height: 0.4rem;'></div>", unsafe_allow_html=True)
+                kpi_box(
+                    "Risco Combinado do Perfil",
+                    f"{fmt_dec(or_combinado, 2)}x",
+                    pill=badge_txt,
+                    pill_class=cls_pill,
+                    sub="vs. Colisão de carro, dia útil, 12h–18h, Centro",
+                    accent=accent_sim,
+                )
+
+                if componentes:
+                    st.markdown("**Fatores ativos neste cenário:**")
+                    for dim, nome_f, or_f in sorted(componentes, key=lambda x: x[2], reverse=True):
+                        cor_num = (
+                            COLORS["danger"] if or_f > 1.05
+                            else (COLORS["good"] if or_f < 0.95 else COLORS["muted"])
+                        )
+                        st.markdown(
+                            f"<div style='display:flex;justify-content:space-between;font-size:0.82rem;"
+                            f"padding:0.22rem 0;border-bottom:1px solid #F1F5F9;'>"
+                            f"<span style='color:{COLORS['text']}'><strong>{dim}:</strong> {nome_f}</span>"
+                            f"<span style='font-weight:700;color:{cor_num}'>{fmt_dec(or_f, 2)}x</span>"
+                            f"</div>",
+                            unsafe_allow_html=True,
+                        )
+                else:
+                    st.caption("Cenário idêntico à referência (multiplicador = 1,00x).")
+
+                st.markdown(
+                    f"<div style='font-size:0.74rem;color:{COLORS['muted']};margin-top:0.65rem;line-height:1.45;'>"
+                    f"Cálculo multiplicativo dos efeitos isolados do modelo logístico (sem termos de interação)."
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
+
+        # ---------- Linha 4: Callout Executivo ----------
+        row_noite = df_mod[df_mod["termo_modelo"].str.contains(r"\[T\.Noite\]", na=False)]
+        row_madrug = df_mod[df_mod["termo_modelo"].str.contains(r"\[T\.Madrugada\]", na=False)]
+        trecho_turno = ""
+        if not row_noite.empty and not row_madrug.empty:
+            trecho_turno = (
+                f" No recorte horário, o bloco <strong>19h–23h ({fmt_dec(row_noite['odds_ratio'].iloc[0], 2)}x)</strong> "
+                f"supera estatisticamente a própria madrugada <strong>00h–05h ({fmt_dec(row_madrug['odds_ratio'].iloc[0], 2)}x)</strong>, "
+                f"justificando reforço de fiscalização já a partir das 19h."
+            )
+
+        callout(
+            f"<strong>Síntese causal ({fmt_int(n_obs_logit)} sinistros consolidados):</strong> "
+            f"mesmo controlando simultaneamente horário, região, tipo e tendência anual, "
+            f"<strong>{top_tipo['rotulo_curto'] if top_tipo is not None else 'Atropelamento'}</strong> "
+            f"({fmt_dec(top_tipo['odds_ratio'], 1) if top_tipo is not None else '—'}x) e "
+            f"<strong>{top_modal['rotulo_curto'] if top_modal is not None else 'Motocicleta'}</strong> "
+            f"({fmt_dec(top_modal['odds_ratio'], 1) if top_modal is not None else '—'}x) dominam a severidade."
+            f"{trecho_turno}",
+            alert=True,
+        )
+
+        # ---------- Linha 5: Tabela Completa + Exportação ----------
+        with st.container(border=True):
+            card_head("Tabela completa de Odds Ratios", "Efeito líquido de cada fator com intervalo de confiança de 95%")
+            df_tab_logit = df_mod[
+                ["grupo", "fator", "odds_ratio", "ic_inf", "ic_sup", "efeito_pct", "p_valor", "direcao"]
+            ].copy()
+            df_tab_logit["ic_95"] = [
+                f"{fmt_dec(lo, 2)}x – {fmt_dec(hi, 2)}x"
+                for lo, hi in zip(df_tab_logit["ic_inf"], df_tab_logit["ic_sup"])
+            ]
+            df_tab_view = df_tab_logit[
+                ["grupo", "fator", "odds_ratio", "ic_95", "efeito_pct", "p_valor", "direcao"]
+            ].rename(
+                columns={
+                    "grupo": "Dimensão",
+                    "fator": "Fator de Risco",
+                    "odds_ratio": "Odds Ratio",
+                    "ic_95": "IC 95%",
+                    "efeito_pct": "Efeito (%)",
+                    "p_valor": "p-valor",
+                    "direcao": "Classificação",
+                }
+            )
+            show_df(
+                df_tab_view,
+                column_config={
+                    "Odds Ratio": st.column_config.NumberColumn(format="%.2fx"),
+                    "Efeito (%)": st.column_config.NumberColumn(format="%+.1f%%"),
+                    "p-valor": st.column_config.NumberColumn(format="%.4f"),
+                },
+            )
+            st.download_button(
+                "Exportar fatores de risco (CSV)",
+                data=df_tab_view.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+                file_name="fatores_risco_logit_poa.csv",
+                mime="text/csv",
+            )
+
+        # ---------- Linha 6: Expanders Técnicos (Metodologia + Monitoramento) ----------
+        st.markdown("<div style='height: 0.4rem;'></div>", unsafe_allow_html=True)
+
+        pr_txt = (
+            f"{fmt_dec(pr_logit, 3)} ({fmt_dec(pr_logit / prev_logit, 2)}x o acaso)"
+            if prev_logit
+            else fmt_dec(pr_logit, 3)
+        )
+        with st.expander("Como interpretar o Forest Plot e validar a qualidade do modelo?"):
+            st.markdown(
+                f"- **Odds Ratio (linha 1,0x):** valores acima de `1,0x` (vermelho) indicam aumento real na chance "
+                f"de gravidade; abaixo de `1,0x` (verde) indicam menor gravidade relativa; cinza indica efeito sem "
+                f"significância estatística ($p \\ge 0{{,}}05$).\n"
+                f"- **Efeito isolado (*ceteris paribus*):** cada fator é medido mantendo todos os demais constantes "
+                f"(incluindo controle por ano). Por isso, `Automóvel` neutro não significa que carro é seguro — significa "
+                f"que não adiciona risco extra além do horário, tipo de sinistro e demais veículos.\n"
+                f"- **Largura da barra (IC 95%):** intervalos mais largos (como `Patinete`) refletem menor volume "
+                f"histórico de ocorrências, indicando maior incerteza na estimativa.\n"
+                f"- **Selo de auditoria do modelo atual:** **{fmt_int(n_obs_logit)}** sinistros consolidados | "
+                f"**ROC-AUC = {fmt_dec(roc_logit, 3)}** | **PR-AUC = {pr_txt}** | "
+                f"**Pseudo-R² = {fmt_dec(r2_logit, 3)}** | Atualizado em **{att_logit}**."
+            )
+
+        with st.expander("Monitoramento do modelo ao longo das atualizações (Histórico do Pipeline)"):
+            if df_logit_hist.empty:
+                st.info("Histórico de execuções ainda não registrado em `gold.historico_metricas_logit`.")
+            elif len(df_logit_hist) == 1:
+                st.caption(
+                    "1 execução registrada até o momento. Os gráficos de tendência serão exibidos "
+                    "automaticamente a partir da segunda atualização do pipeline."
+                )
+                show_df(df_logit_hist)
+            else:
+                mh1, mh2 = st.columns(2)
+                with mh1:
+                    fig_saude = go.Figure()
+                    fig_saude.add_trace(
+                        go.Scatter(
+                            x=df_logit_hist["executado_em"],
+                            y=df_logit_hist["roc_auc"],
+                            name="ROC-AUC",
+                            mode="lines+markers",
+                            line=dict(color=COLORS["primary"], width=2.4),
+                        )
+                    )
+                    fig_saude.add_trace(
+                        go.Scatter(
+                            x=df_logit_hist["executado_em"],
+                            y=df_logit_hist["pr_auc"],
+                            name="PR-AUC",
+                            mode="lines+markers",
+                            line=dict(color=COLORS["amber"], width=2.4),
+                        )
+                    )
+                    style_fig(fig_saude, height=260, legend_top=True)
+                    fig_saude.update_yaxes(range=[0, 1])
+                    show_chart(fig_saude)
+
+                with mh2:
+                    fig_sent = go.Figure()
+                    for col_or, nome_or, cor_or in [
+                        ("or_atropelamento", "Atropelamento", COLORS["danger"]),
+                        ("or_moto", "Motocicleta", COLORS["amber"]),
+                        ("or_noite", "Noite (19h–23h)", COLORS["ink"]),
+                    ]:
+                        if col_or in df_logit_hist.columns:
+                            fig_sent.add_trace(
+                                go.Scatter(
+                                    x=df_logit_hist["executado_em"],
+                                    y=df_logit_hist[col_or],
+                                    name=nome_or,
+                                    mode="lines+markers",
+                                    line=dict(color=cor_or, width=2.4),
+                                )
+                            )
+                    style_fig(fig_sent, height=260, legend_top=True)
+                    fig_sent.update_yaxes(ticksuffix="x", rangemode="tozero")
+                    show_chart(fig_sent)

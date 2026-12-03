@@ -7,3 +7,5 @@ python-dotenv
 streamlit
 plotly
 scipy
+statsmodels
+scikit-learn
