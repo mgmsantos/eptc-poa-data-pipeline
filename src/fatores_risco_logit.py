@@ -71,6 +71,10 @@ def _validar_quality_gate(
     if not modelo.mle_retvals.get("converged", False):
         raise RuntimeError("Abortado: Regressão Logística não convergiu no MLE.")
 
+    intercepto = float(modelo.params.get("Intercept", np.nan))
+    if not np.isfinite(intercepto):
+        raise RuntimeError("Abortado: Intercepto inválido (NaN/Inf) no MLE.")
+
     valores_criticos = df_export[["odds_ratio", "ic_inf", "ic_sup"]].to_numpy()
     if not np.all(np.isfinite(valores_criticos)) or np.any(valores_criticos <= 0):
         raise RuntimeError(
@@ -182,6 +186,7 @@ def executar_fatores_risco_logit(
         ref_tipo = "Colisão" if "Colisão" in df["tipo_acidente"].unique() else df["tipo_acidente"].mode()[0]
         ref_regiao = "Centro" if "Centro" in df["regiao"].unique() else df["regiao"].mode()[0]
         ref_ano = int(df["ano"].min())
+        ano_max = int(df["ano"].max())
 
         termos_modais = ["tem_moto", "tem_bicicleta", "tem_carro", "tem_onibus", "tem_caminhao"]
         if int(df["tem_patinete"].sum()) >= MIN_OCORRENCIAS_PATINETE:
@@ -233,6 +238,8 @@ def executar_fatores_risco_logit(
             "Neutro (não significativo)",
             np.where(df_export["odds_ratio"] > 1.0, "Aumenta risco", "Menor gravidade relativa"),
         )
+        df_export["intercepto"] = float(modelo.params["Intercept"])
+        df_export["ano_max"] = ano_max
         df_export["n_observacoes"] = int(modelo.nobs)
         df_export["prevalencia_alvo"] = round(prevalencia, 4)
         df_export["roc_auc"] = round(roc_auc, 4)
