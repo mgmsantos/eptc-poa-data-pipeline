@@ -2,9 +2,9 @@ name: Manter Streamlit Ativo
 
 on:
   schedule:
-    # Roda a cada 8 horas (00h, 08h, 16h UTC)
-    -cron: '0 */8 * * *'
-  workflow_dispatch: # Permite teste manual com um clique
+    # Roda a cada 6 horas (às 00h, 06h, 12h e 18h UTC)
+    - cron: '0 */6 * * *'
+  workflow_dispatch: # Permite testar manualmente com um clique
 
 jobs:
   acessar-app:
@@ -19,7 +19,7 @@ jobs:
           with sync_playwright() as p:
               browser = p.chromium.launch()
               page = browser.new_page()
-              page.goto('https://eptc-poa-dashboard.streamlit.app/', timeout = 60000)
+              page.goto('https://eptc-poa-dashboard.streamlit.app/', timeout=60000)
               page.wait_for_timeout(15000) # Espera 15s para o WebSocket carregar
               browser.close()
           "
