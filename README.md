@@ -5,7 +5,7 @@
 [![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-Automated_ETL-2088FF?logo=github-actions&logoColor=white)](https://github.com/features/actions)
 [![Statsmodels](https://img.shields.io/badge/Statsmodels-Logit_&_OR-1F77B4)](https://www.statsmodels.org/)
 [![SciPy](https://img.shields.io/badge/SciPy-Empirical_Bayes-8CAAE6?logo=scipy&logoColor=white)](https://scipy.org/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B?logo=streamlit&logoColor=white)](https://eptc-poa-dashboard.streamlit.app/)
 [![Plotly](https://img.shields.io/badge/Plotly-Interactive_Charts-3F4F75?logo=plotly&logoColor=white)](https://plotly.com/)
 
 Plataforma analítica automatizada e painel executivo interativo sobre os sinistros de trânsito registrados pela **EPTC (Empresa Pública de Transporte e Circulação)** em Porto Alegre (**2021-2026**).
@@ -48,6 +48,33 @@ O projeto transforma mais de **87 mil ocorrências oficiais** em inteligência p
 ### 5. Público-Alvo para Campanhas Educativas
 - **Foco em volume:** Homens condutores entre **18 e 35 anos** concentram **~68%** de todas as vítimas registradas.
 - **Foco em vulnerabilidade:** Os extremos etários sofrem as maiores taxas de gravidade - **11 a 17 anos (~30%)** e **60+ anos (~27%)** - impulsionados pela exposição como pedestres (`28,9%` e `34,5%` das vítimas nessas faixas, respectivamente).
+
+---
+
+## Como a Plataforma Apoia a Gestão da EPTC
+
+O projeto transforma dados reativos de boletins de ocorrência em inteligência preventiva e alocação eficiente de recursos públicos em cinco frentes operacionais:
+
+1. **Direcionamento Inteligente de Fiscalização e Blitz (Operação e Escala):**
+   - **Antecipação das operações noturnas:** O contraste entre o pico de congestionamento às 18h e o salto de severidade a partir das 19h permite redistribuir agentes — concentrando controle semafórico e fluidez no horário comercial (`07h–19h`) e antecipando blitz de velocidade, alcoolemia e fiscalização de motos para o início da noite (`19h–23h`).
+   - **Matriz Dia × Hora para escalas de turno:** Separa visualmente onde está o gargalo de tráfego de onde está o risco à vida, otimizando horas extras e posicionamento de viaturas.
+
+2. **Priorização de Engenharia de Tráfego e Obras Viárias (Orçamento):**
+   - **Fim da distorção por amostras pequenas:** O ranking conservador (`Empirical Bayes`) evita desperdício de orçamento em ruas com 1 ocorrência isolada (`100%` bruto) e aponta corredores da Zona Sul, Extremo Sul e Lomba do Pinheiro com risco estrutural comprovado para receberem redutores de velocidade, iluminação, travessias elevadas e fiscalização eletrônica.
+   - **Visão dupla (Risco vs. Escala):** Permite à engenharia equilibrar intervenções onde a letalidade por ocorrência é crítica e nas grandes arteriais que concentram o maior volume absoluto de vítimas.
+
+3. **Proteção aos Usuários Mais Vulneráveis (Visão Zero):**
+   - **Embasamento técnico por modal:** A quantificação isolada do risco para atropelamentos (`10,70x`), motocicletas (`6,28x`), bicicletas (`5,40x`) e patinetes (`3,93x`) fundamenta a expansão de áreas calmas (Zona 30), faixas dedicadas, tempo semafórico de travessia e infraestrutura cicloviária.
+   - **Campanhas educativas segmentadas:** Direciona ações em escolas, centros comunitários e terminais para os públicos mais vulneráveis em gravidade (pedestres jovens de 11–17 anos e idosos 60+) e em volume (condutores homens de 18–35 anos).
+
+4. **Governança de Indicadores, Auditoria e Planejamento (Gestão):**
+   - **Correção da subnotificação de óbitos (Regra dos 30 dias):** O corte automático dos últimos 60 dias evita interpretações prematuras de queda nos números recentes antes da consolidação hospitalar/IML.
+   - **Auditoria de preenchimento em campo:** A identificação de maior gravidade relativa em boletins com tipo `"Não informado"` (`2,31x`) sinaliza falhas de registro em atendimentos críticos, orientando melhorias nos formulários digitais e na integração pós-ocorrência.
+   - **Simulação de cenários:** O *Simulador de Perfil de Risco* apoia notas técnicas, audiências públicas e planos municipais ao estimar o impacto combinado de múltiplos fatores.
+
+5. **Eficiência Tecnológica e Confiabilidade Operacional (TI e Dados):**
+   - **Automação sem retrabalho:** Atualiza indicadores e recalibra modelos automaticamente direto do portal de Dados Abertos da prefeitura, eliminando planilhas manuais.
+   - **Blindagem contra falhas na origem:** Travas de qualidade (*Quality Gates*), controle de hash `SHA-256` e proteção contra encolhimento de histórico garantem que o painel nunca exiba dados zerados ou corrompidos por instabilidades na fonte.
 
 ---
 
