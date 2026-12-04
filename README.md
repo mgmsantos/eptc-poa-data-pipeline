@@ -12,7 +12,9 @@ Plataforma analítica automatizada e painel executivo interativo sobre os sinist
 
 O projeto transforma mais de **87 mil ocorrências oficiais** em inteligência prática para tomada de decisão em mobilidade urbana, fiscalização e engenharia de tráfego, estruturada em cinco perguntas de gestão: **O quê** está acontecendo, **Por quê** certos acidentes são fatais, **Onde** estão os corredores críticos, **Quando** concentrar operações e **Quem** são as vítimas mais vulneráveis.
 
-> **Aplicação ao vivo:** [**Acessar o Painel Executivo de Segurança Viária (Streamlit)**]([https://seu-app.streamlit.app](https://eptc-poa-dashboard.streamlit.app/))
+<a href="https://eptc-poa-dashboard.streamlit.app/" target="_blank">
+  <img src="https://img.shields.io/badge/ACESSAR_PAINEL_AO_VIVO-MONITORAMENTO_DE_ACIDENTES_DE_TR%C3%82NSITO_--_PORTO_ALEGRE_(RS)-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Acessar Painel Ao Vivo | Monitoramento de Acidentes de Trânsito - Porto Alegre (RS)">
+</a>
 
 ---
 
