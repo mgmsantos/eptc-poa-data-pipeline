@@ -336,9 +336,6 @@ st.markdown(
             color: var(--muted);
             margin-top: 0.18rem;
             line-height: 1.35;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
         }
 
         /* ---------- Abas ---------- */
@@ -1338,152 +1335,157 @@ with tab_fatores:
                     show_chart(fig_fp)
 
         with col_sim:
-                    with st.container(border=True):
-                        card_head(
-                            "Simulador de perfil de risco",
-                            "Combine fatores para estimar a chance de gravidade frente ao cenário-base",
+            with st.container(border=True):
+                card_head(
+                    "Simulador de perfil de risco",
+                    "Compare o risco médio de diferentes perfis com base no histórico consolidado da EPTC",
+                )
+
+                df_turnos = df_mod[df_mod["termo_modelo"].str.contains("faixa_horaria_19h", na=False)]
+                df_tipos = df_mod[df_mod["termo_modelo"].str.contains("tipo_acidente", na=False)]
+                df_regs = df_mod[df_mod["termo_modelo"].str.contains("regiao", na=False)]
+                df_modais = df_mod[df_mod["grupo"] == "Modal"]
+                row_fds = df_mod[df_mod["termo_modelo"] == "is_fim_de_semana"]
+
+                mapa_beta = dict(zip(df_mod["rotulo_curto"], df_mod["beta"]))
+                mapa_or = dict(zip(df_mod["rotulo_curto"], df_mod["odds_ratio"]))
+
+                op_turnos = ["Tarde/Pico 12h–18h (Ref.)"] + sorted(df_turnos["rotulo_curto"].tolist())
+                op_tipos = ["Colisão (Ref.)"] + sorted(df_tipos["rotulo_curto"].tolist())
+                op_regs = ["Centro (Ref.)"] + sorted(df_regs["rotulo_curto"].tolist())
+                op_modais = sorted(df_modais["rotulo_curto"].tolist())
+
+                idx_noite = next((i for i, t in enumerate(op_turnos) if "Noite" in t), 0)
+                default_modais = [m for m in ["Motocicleta"] if m in op_modais]
+
+                sel_turno = st.selectbox("Turno do sinistro", options=op_turnos, index=idx_noite)
+                sel_tipo = st.selectbox("Tipo de sinistro", options=op_tipos, index=0)
+                sel_regiao = st.selectbox("Região", options=op_regs, index=0)
+                sel_modais = st.multiselect(
+                    "Veículos envolvidos",
+                    options=op_modais,
+                    default=default_modais,
+                    placeholder="Selecione ao menos 1 veículo",
+                )
+                sel_fds = st.toggle("Ocorrência em fim de semana", value=False)
+
+                if not sel_modais:
+                    st.info("Selecione ao menos um veículo envolvido para simular o perfil de risco.")
+                else:
+                    beta_ref_carro = float(mapa_beta.get("Automóvel", 0.0))
+                    soma_beta = 0.0
+                    componentes = []
+
+                    for escolha, rotulo_dim in [
+                        (sel_turno, "Turno"),
+                        (sel_tipo, "Tipo"),
+                        (sel_regiao, "Região"),
+                    ]:
+                        if not escolha.endswith("(Ref.)") and escolha in mapa_beta:
+                            soma_beta += float(mapa_beta[escolha])
+                            componentes.append((rotulo_dim, escolha, float(mapa_or[escolha])))
+
+                    for m in sel_modais:
+                        if m in mapa_beta:
+                            soma_beta += float(mapa_beta[m])
+                            componentes.append(("Modal", m, float(mapa_or[m])))
+
+                    if sel_fds and not row_fds.empty:
+                        soma_beta += float(row_fds["beta"].iloc[0])
+                        componentes.append(("Dia", "Fim de semana", float(row_fds["odds_ratio"].iloc[0])))
+
+                    or_combinado = float(np.exp(soma_beta - beta_ref_carro))
+
+                    if abs(or_combinado - 1.0) < 0.01:
+                        cls_pill, badge_txt, accent_sim = "pill-blue", "Cenário de Referência", "primary"
+                    elif or_combinado >= 5.0:
+                        cls_pill, badge_txt, accent_sim = "pill-red", "Severidade Crítica", "danger"
+                    elif or_combinado >= 2.0:
+                        cls_pill, badge_txt, accent_sim = "pill-amber", "Severidade Elevada", "amber"
+                    elif or_combinado >= 0.9:
+                        cls_pill, badge_txt, accent_sim = "pill-blue", "Próximo à Referência", "primary"
+                    else:
+                        cls_pill, badge_txt, accent_sim = "pill-green", "Abaixo da Referência", "good"
+
+                    # Gravidade esperada usando intercepto + controle do ano mais recente
+                    tem_intercepto = (
+                        "intercepto" in df_logit.columns
+                        and pd.notna(df_logit["intercepto"].iloc[0])
+                    )
+
+                    st.markdown("<div style='height: 0.4rem;'></div>", unsafe_allow_html=True)
+
+                    if tem_intercepto:
+                        intercepto = float(df_logit["intercepto"].iloc[0])
+                        df_anos_ctrl = df_logit[df_logit["grupo"] == "Controle Anual"].copy()
+                        beta_ano_recente = 0.0
+                        ano_ref_sim = (
+                            int(df_logit["ano_max"].iloc[0])
+                            if "ano_max" in df_logit.columns and pd.notna(df_logit["ano_max"].iloc[0])
+                            else None
                         )
-
-                        df_turnos = df_mod[df_mod["termo_modelo"].str.contains("faixa_horaria_19h", na=False)]
-                        df_tipos = df_mod[df_mod["termo_modelo"].str.contains("tipo_acidente", na=False)]
-                        df_regs = df_mod[df_mod["termo_modelo"].str.contains("regiao", na=False)]
-                        df_modais = df_mod[df_mod["grupo"] == "Modal"]
-                        row_fds = df_mod[df_mod["termo_modelo"] == "is_fim_de_semana"]
-
-                        mapa_beta = dict(zip(df_mod["rotulo_curto"], df_mod["beta"]))
-                        mapa_or = dict(zip(df_mod["rotulo_curto"], df_mod["odds_ratio"]))
-
-                        op_turnos = ["Tarde/Pico 12h–18h (Ref.)"] + sorted(df_turnos["rotulo_curto"].tolist())
-                        op_tipos = ["Colisão (Ref.)"] + sorted(df_tipos["rotulo_curto"].tolist())
-                        op_regs = ["Centro (Ref.)"] + sorted(df_regs["rotulo_curto"].tolist())
-                        op_modais = sorted(df_modais["rotulo_curto"].tolist())
-
-                        idx_noite = next((i for i, t in enumerate(op_turnos) if "Noite" in t), 0)
-                        default_modais = [m for m in ["Motocicleta"] if m in op_modais]
-
-                        sel_turno = st.selectbox("Turno do sinistro", options=op_turnos, index=idx_noite)
-                        sel_tipo = st.selectbox("Tipo de sinistro", options=op_tipos, index=0)
-                        sel_regiao = st.selectbox("Região", options=op_regs, index=0)
-                        sel_modais = st.multiselect(
-                            "Veículos envolvidos",
-                            options=op_modais,
-                            default=default_modais,
-                            placeholder="Selecione os modais envolvidos",
-                        )
-                        sel_fds = st.toggle("Ocorrência em fim de semana", value=False)
-
-                        beta_ref_carro = float(mapa_beta.get("Automóvel", 0.0))
-                        soma_beta = 0.0
-                        componentes = []
-
-                        for escolha, rotulo_dim in [
-                            (sel_turno, "Turno"),
-                            (sel_tipo, "Tipo"),
-                            (sel_regiao, "Região"),
-                        ]:
-                            if not escolha.endswith("(Ref.)") and escolha in mapa_beta:
-                                soma_beta += float(mapa_beta[escolha])
-                                componentes.append((rotulo_dim, escolha, float(mapa_or[escolha])))
-
-                        for m in sel_modais:
-                            if m in mapa_beta:
-                                soma_beta += float(mapa_beta[m])
-                                componentes.append(("Modal", m, float(mapa_or[m])))
-
-                        if sel_fds and not row_fds.empty:
-                            soma_beta += float(row_fds["beta"].iloc[0])
-                            componentes.append(("Dia", "Fim de semana", float(row_fds["odds_ratio"].iloc[0])))
-
-                        or_combinado = float(np.exp(soma_beta - beta_ref_carro))
-
-                        if abs(or_combinado - 1.0) < 0.01:
-                            cls_pill, badge_txt, accent_sim = "pill-blue", "Cenário de Referência", "primary"
-                        elif or_combinado >= 5.0:
-                            cls_pill, badge_txt, accent_sim = "pill-red", "Severidade Crítica", "danger"
-                        elif or_combinado >= 2.0:
-                            cls_pill, badge_txt, accent_sim = "pill-amber", "Severidade Elevada", "amber"
-                        elif or_combinado >= 0.9:
-                            cls_pill, badge_txt, accent_sim = "pill-blue", "Próximo à Referência", "primary"
-                        else:
-                            cls_pill, badge_txt, accent_sim = "pill-green", "Abaixo da Referência", "good"
-
-                        # Probabilidade estimada usando intercepto + controle do ano mais recente
-                        tem_intercepto = (
-                            "intercepto" in df_logit.columns
-                            and pd.notna(df_logit["intercepto"].iloc[0])
-                        )
-
-                        st.markdown("<div style='height: 0.4rem;'></div>", unsafe_allow_html=True)
-
-                        if tem_intercepto:
-                            intercepto = float(df_logit["intercepto"].iloc[0])
-                            df_anos_ctrl = df_logit[df_logit["grupo"] == "Controle Anual"].copy()
-                            beta_ano_recente = 0.0
-                            ano_ref_sim = (
-                                int(df_logit["ano_max"].iloc[0])
-                                if "ano_max" in df_logit.columns and pd.notna(df_logit["ano_max"].iloc[0])
-                                else None
+                        if not df_anos_ctrl.empty:
+                            df_anos_ctrl["ano_num"] = pd.to_numeric(
+                                df_anos_ctrl["termo_modelo"].str.extract(r"\[T\.(\d+)\]", expand=False),
+                                errors="coerce",
                             )
+                            df_anos_ctrl = df_anos_ctrl.dropna(subset=["ano_num"]).sort_values("ano_num")
                             if not df_anos_ctrl.empty:
-                                df_anos_ctrl["ano_num"] = pd.to_numeric(
-                                    df_anos_ctrl["termo_modelo"].str.extract(r"\[T\.(\d+)\]", expand=False),
-                                    errors="coerce",
-                                )
-                                df_anos_ctrl = df_anos_ctrl.dropna(subset=["ano_num"]).sort_values("ano_num")
-                                if not df_anos_ctrl.empty:
-                                    beta_ano_recente = float(df_anos_ctrl.iloc[-1]["beta"])
-                                    if ano_ref_sim is None:
-                                        ano_ref_sim = int(df_anos_ctrl.iloc[-1]["ano_num"])
+                                beta_ano_recente = float(df_anos_ctrl.iloc[-1]["beta"])
+                                if ano_ref_sim is None:
+                                    ano_ref_sim = int(df_anos_ctrl.iloc[-1]["ano_num"])
 
-                            z_base = float(np.clip(intercepto + beta_ano_recente + beta_ref_carro, -30.0, 30.0))
-                            z_sim = float(np.clip(intercepto + beta_ano_recente + soma_beta, -30.0, 30.0))
-                            prob_base_pct = 100.0 / (1.0 + np.exp(-z_base))
-                            prob_sim_pct = 100.0 / (1.0 + np.exp(-z_sim))
+                        z_base = float(np.clip(intercepto + beta_ano_recente + beta_ref_carro, -30.0, 30.0))
+                        z_sim = float(np.clip(intercepto + beta_ano_recente + soma_beta, -30.0, 30.0))
+                        prob_base_pct = 100.0 / (1.0 + np.exp(-z_base))
+                        prob_sim_pct = 100.0 / (1.0 + np.exp(-z_sim))
 
-                            rotulo_ano = f" ({ano_ref_sim})" if ano_ref_sim else ""
-                            kpi_box(
-                                "Probabilidade Estimada de Gravidade",
-                                f"{fmt_dec(prob_sim_pct, 1)}%",
-                                pill=f"{fmt_dec(or_combinado, 2)}x • {badge_txt}",
-                                pill_class=cls_pill,
-                                sub=f"Cenário-base{rotulo_ano}: {fmt_dec(prob_base_pct, 1)}% (carro, dia útil, 12h–18h, Centro)",
-                                accent=accent_sim,
-                                stack_sub=True,
-                            )
-                        else:
-                            kpi_box(
-                                "Risco Combinado do Perfil",
-                                f"{fmt_dec(or_combinado, 2)}x",
-                                pill=badge_txt,
-                                pill_class=cls_pill,
-                                sub="vs. Colisão de carro, dia útil, 12h–18h, Centro",
-                                accent=accent_sim,
-                            )
-
-                        if componentes:
-                            st.markdown("**Fatores ativos neste cenário:**")
-                            for dim, nome_f, or_f in sorted(componentes, key=lambda x: x[2], reverse=True):
-                                cor_num = (
-                                    COLORS["danger"] if or_f > 1.05
-                                    else (COLORS["good"] if or_f < 0.95 else COLORS["muted"])
-                                )
-                                st.markdown(
-                                    f"<div style='display:flex;justify-content:space-between;font-size:0.82rem;"
-                                    f"padding:0.22rem 0;border-bottom:1px solid #F1F5F9;'>"
-                                    f"<span style='color:{COLORS['text']}'><strong>{dim}:</strong> {nome_f}</span>"
-                                    f"<span style='font-weight:700;color:{cor_num}'>{fmt_dec(or_f, 2)}x</span>"
-                                    f"</div>",
-                                    unsafe_allow_html=True,
-                                )
-                        else:
-                            st.caption("Cenário idêntico à referência (multiplicador = 1,00x).")
-
-                        st.markdown(
-                            f"<div style='font-size:0.74rem;color:{COLORS['muted']};margin-top:0.65rem;line-height:1.45;'>"
-                            f"Estimativa pela função logística dos efeitos isolados do modelo (sem termos de interação)."
-                            f"</div>",
-                            unsafe_allow_html=True,
+                        rotulo_ano = f" ({ano_ref_sim})" if ano_ref_sim else ""
+                        kpi_box(
+                            "Gravidade Esperada do Perfil",
+                            f"{fmt_dec(prob_sim_pct, 1)}%",
+                            pill=f"{fmt_dec(or_combinado, 2)}x • {badge_txt}",
+                            pill_class=cls_pill,
+                            sub=f"Cenário-base{rotulo_ano}: {fmt_dec(prob_base_pct, 1)}% (carro, dia útil, 12h–18h, Centro)",
+                            accent=accent_sim,
+                            stack_sub=True,
                         )
+                    else:
+                        kpi_box(
+                            "Risco Combinado do Perfil",
+                            f"{fmt_dec(or_combinado, 2)}x",
+                            pill=badge_txt,
+                            pill_class=cls_pill,
+                            sub="vs. Colisão de carro, dia útil, 12h–18h, Centro",
+                            accent=accent_sim,
+                        )
+
+                    if componentes:
+                        st.markdown("**Fatores ativos neste cenário:**")
+                        for dim, nome_f, or_f in sorted(componentes, key=lambda x: x[2], reverse=True):
+                            cor_num = (
+                                COLORS["danger"] if or_f > 1.05
+                                else (COLORS["good"] if or_f < 0.95 else COLORS["muted"])
+                            )
+                            st.markdown(
+                                f"<div style='display:flex;justify-content:space-between;font-size:0.82rem;"
+                                f"padding:0.22rem 0;border-bottom:1px solid #F1F5F9;'>"
+                                f"<span style='color:{COLORS['text']}'><strong>{dim}:</strong> {nome_f}</span>"
+                                f"<span style='font-weight:700;color:{cor_num}'>{fmt_dec(or_f, 2)}x</span>"
+                                f"</div>",
+                                unsafe_allow_html=True,
+                            )
+                    else:
+                        st.caption("Cenário idêntico à referência (multiplicador = 1,00x).")
+
+                    st.markdown(
+                        f"<div style='font-size:0.74rem;color:{COLORS['muted']};margin-top:0.65rem;line-height:1.45;'>"
+                        f"<strong>Nota de uso:</strong> estimativa estratégica baseada nos efeitos isolados do modelo "
+                        f"estatístico (sem termos de interação). Apoia planejamento e priorização — não é um preditor "
+                        f"individual em tempo real e não contempla fatores ausentes no boletim (como velocidade e álcool)."
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
 
         # ---------- Callout Executivo ----------
         row_noite = df_mod[df_mod["termo_modelo"].str.contains(r"\[T\.Noite\]", na=False)]
@@ -1525,6 +1527,10 @@ with tab_fatores:
                 f"que não adiciona risco extra além do horário, tipo de sinistro e demais veículos.\n"
                 f"- **Largura da barra (IC 95%):** intervalos mais largos (como `Patinete`) refletem menor volume "
                 f"histórico de ocorrências, indicando maior incerteza na estimativa.\n"
+                f"- **Escopo do simulador (Inferência vs. Predição):** o modelo foi ajustado sobre 100% da base "
+                f"consolidada via MLE puro (`statsmodels`) para maximizar a precisão dos Odds Ratios e dos intervalos "
+                f"de confiança. As estimativas do simulador ilustram o risco relativo entre perfis históricos e não "
+                f"passaram por validação temporal (*out-of-time*) ou calibração para uso em triagem operacional.\n"
                 f"- **Selo de auditoria do modelo atual:** **{fmt_int(n_obs_logit)}** sinistros consolidados | "
                 f"**ROC-AUC = {fmt_dec(roc_logit, 3)}** | **PR-AUC = {pr_txt}** | "
                 f"**Pseudo-R² = {fmt_dec(r2_logit, 3)}** | Atualizado em **{att_logit}**."
