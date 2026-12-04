@@ -1,4 +1,4 @@
-# Análise de Sinistros de Trânsito — Porto Alegre (EPTC)
+# Inteligência e Gestão de Segurança Viária - Porto Alegre (EPTC)
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)](https://neon.tech/)
@@ -8,124 +8,135 @@
 [![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![Plotly](https://img.shields.io/badge/Plotly-Interactive_Charts-3F4F75?logo=plotly&logoColor=white)](https://plotly.com/)
 
-Pipeline de dados ponta a ponta, modelagem estatística e painel executivo interativo sobre os sinistros de trânsito registrados pela **EPTC (Empresa Pública de Transporte e Circulação)** em Porto Alegre (**2021–2026**).
+Plataforma analítica automatizada e painel executivo interativo sobre os sinistros de trânsito registrados pela **EPTC (Empresa Pública de Transporte e Circulação)** em Porto Alegre (**2021-2026**).
 
-O projeto combina **engenharia de dados em arquitetura Medallion** (Bronze → Silver → Gold no Neon PostgreSQL), **inferência bayesiana (Empirical Bayes)** para responder *"Onde priorizar intervenções?"* e **Regressão Logística (Odds Ratios)** para responder *"Quais fatores explicam a gravidade?"*, disponibilizando os resultados em um painel executivo em **Streamlit**.
-
----
-
-## Principais Resultados
-
-### 1. Diagnóstico Exploratório (EDA)
-Documentação completa em [`notebooks/01_eda.ipynb`](notebooks/01_eda.ipynb).
-
-- **Escala e letalidade real:** Dos **87.323 sinistros** analisados (01/01/2021 a 30/09/2026), **63,26%** envolvem apenas danos materiais e **6,83%** (`5.962`) resultam em feridos graves ou mortes. Os `447` acidentes fatais causaram **462 óbitos** — sendo **46,5% (`215`) mortes posteriores** (até 30 dias após a ocorrência).
-- **Tendência temporal e choque externo:** O volume mensal cresce de forma consistente entre 2021 e 2025, com queda abrupta em **maio–junho/2024** (enchentes em Porto Alegre) acompanhada de pico na taxa de gravidade. Os últimos 60 dias sofrem subnotificação temporária pela janela de consolidação de óbitos (30 dias).
-- **Volume vs. Gravidade:** `Colisão` (`41,72%`) e `Abalroamento` (`38,12%`) somam ~80% das ocorrências, mas `Atropelamento` (`4,66%` do volume) lidera a taxa de gravidade (**27,10%**) e o total de óbitos (`145`). Entre veículos, **bicicletas (`17,58%`)** e **motos (`15,47%`)** lideram em severidade — com motos presentes em `4.131` casos graves/fatais e `243` mortes.
-- **Inversão horária:** O volume concentra-se de **segunda a sexta, das 07h às 19h**, enquanto a gravidade dispara **das 19h às 05h** (pico entre **20h e 23h**).
-- **Perfil das vítimas:** Homens condutores concentram **~68%** das vítimas entre 18 e 35 anos, mas a severidade é maior nos extremos etários: **11–17 anos (~30%)** e **60+ (~27%)**, onde a participação de pedestres salta para `28,9%` e `34,5%`, respectivamente.
+O projeto transforma mais de **87 mil ocorrências oficiais** em inteligência prática para tomada de decisão em mobilidade urbana, fiscalização e engenharia de tráfego, estruturada em cinco perguntas de gestão: **O quê** está acontecendo, **Por quê** certos acidentes são fatais, **Onde** estão os corredores críticos, **Quando** concentrar operações e **Quem** são as vítimas mais vulneráveis.
 
 ---
 
-### 2. Onde Atuar: Ranking Conservador de Vias Críticas (Empirical Bayes)
-Documentação completa em [`notebooks/02_empirical_bayes.ipynb`](notebooks/02_empirical_bayes.ipynb) e módulo de produção em [`src/model_empirical_bayes.py`](src/model_empirical_bayes.py).
+## Principais Descobertas e Impacto para Gestão Pública
 
-- **Problema de negócio:** Ranquear vias pela taxa bruta (`graves / total`) é distorcido pela *Lei dos Pequenos Números* (becos com `1/1 = 100%` dominam o topo), enquanto cortes arbitrários de volume descartam vias menores com anomalias reais.
-- **Solução metodológica:** Modelo **Empirical Bayes (Beta-Binomial)** sobre **2.889 vias consolidadas** (excluindo os últimos 60 dias):
-  - **Validação de pressupostos:** Análise de sensibilidade via correlação de Spearman ($\rho$) em 15 patamares de volume (`n >= 10` a `n >= 1.000`) confirmou ausência de viés sistemático entre volume e gravidade após remoção dos zeros amostrais ($\rho \approx 0$).
-  - **Estimação do *Prior* (MLE):** $\text{Beta}(\alpha_0 = 3{,}84,\; \beta_0 = 53{,}86)$, com média de referência de **6,66%** e força de **$M = 57{,}7$ sinistros equivalentes**.
-  - **Critério conservador:** Ordenação pelo limite inferior do Intervalo de Credibilidade de 95% (`ic_inf`), garantindo **97,5% de confiança estatística** de que o risco real da via supera o piso estimado.
-- **Insights acionáveis:**
-  - Acessos com `1/1 = 100%` sofreram *shrinkage* automático para `8,25%` (`ic_inf = 2,72%`), saindo do topo sem cortes manuais.
-  - O Top 15 conservador expõe severidade concentrada em **corredores periféricos e eixos da Zona Sul, Extremo Sul e Lomba do Pinheiro** — como *R. Ten. Alpoim* (`ic_inf = 12,11%`), *Av. Edgar Pires de Castro* (`11,04%`), *Estr. João Antônio Silveira* (`10,78%`), *Av. Lami* (`10,68%`), *Estr. Costa Gama* (`10,28%`), *Estr. João de Oliveira Remião* (`9,32%`) e *Av. Prof. Oscar Pereira* (`8,90%`) — todas 100% acima da média municipal.
+### 1. A Mortalidade Oculta Pós-Acidente
+- Dos **87.323 sinistros** analisados (01/01/2021 a 30/09/2026), **63,26%** envolvem apenas danos materiais e **6,83%** (`5.962` casos) resultam em feridos graves ou mortes.
+- Os `447` acidentes fatais causaram **462 óbitos** - sendo **46,5% (`215` mortes) ocorridas até 30 dias após o atendimento inicial**.
+- **Implicação prática:** Avaliar a segurança viária apenas pelos boletins registrados no local subestima quase metade da letalidade real do trânsito. Por isso, o painel separa automaticamente os últimos 60 dias (janela de consolidação oficial) para evitar falsas quedas nos indicadores.
 
----
+### 2. Por Que Alguns Acidentes São Graves ou Fatais? (Regressão Logística)
+- **O desafio analítico:** Cruzar variáveis isoladamente engana a tomada de decisão - um acidente grave de moto à noite na Zona Sul mistura três fatores simultâneos. Sem controle estatístico, não é possível separar quanto da gravidade vem do veículo, do horário ou da região.
+- **Por que Regressão Logística:** Ajustada sobre **83.928 ocorrências consolidadas** (`ROC-AUC = 0,84`), ela isola o impacto líquido de cada fator ao comparar acidentes equivalentes em tipo, veículos, horário, dia da semana, região e ano (`2021-2026`). Em políticas públicas, a estatística clássica supera algoritmos "caixa-preta" de Machine Learning porque entrega **transparência para a tomada de decisão**: multiplicadores de risco (*Odds Ratios*) e intervalos de confiança claros para justificar intervenções viárias e blitz, mesmo diante de limitações naturais do boletim (como a ausência de registros de velocidade e alcoolemia, por exemplo).
+- **O que os multiplicadores revelam:**
+  - **Tipos de ocorrência:** `Colisão` (`41,72%`) e `Abalroamento` (`38,12%`) respondem por ~80% do volume urbano, mas têm baixa letalidade relativa. Já o `Atropelamento`, embora represente apenas **4,66%** das ocorrências, concentra **27,10% de gravidade** (`145` óbitos) e multiplica em **10,70x** a chance de desfecho grave ou fatal frente a uma colisão equivalente.
+  - **Vulnerabilidade por modal:** **Motocicletas** (`6,28x` mais chance de gravidade; presentes em `4.131` casos graves/fatais e `243` mortes), **bicicletas** (`5,40x`) e **patinetes** (`3,93x`) dominam o risco físico no trânsito.
+  - **Choque externo (Enchente de 2024):** Em maio e junho de 2024, o volume mensal despencou devido às enchentes em Porto Alegre, mas a taxa de gravidade atingiu o pico da série histórica - reflexo de vias arterializadas operando sob desvio e menor fluidez.
 
-### 3. O Que Explica a Gravidade: Fatores de Risco (Regressão Logística / Odds Ratios)
-Documentação completa em [`notebooks/03_regressao_logistica.ipynb`](notebooks/03_regressao_logistica.ipynb) e módulo de produção em [`src/fatores_risco_logit.py`](src/fatores_risco_logit.py).
+### 3. O "Efeito das 18h" e a Janela Crítica de Fiscalização
+- O pico diário de acidentes ocorre às **18h** (`6.635` sinistros), mas com gravidade moderada (`7,87%`), típica de colisões leves em horário de congestionamento.
+- A partir das **19h**, com o esvaziamento das vias e aumento da velocidade média, a severidade dispara - atingindo **24,34% às 22h**.
+- Mesmo isolando tipo de acidente, veículo e região na Regressão Logística, o turno da **Noite (`19h-23h`) eleva em `3,11x`** a chance de gravidade em relação à tarde (`12h-18h`), superando inclusive a própria **Madrugada (`00h-05h`, `2,17x`)**.
+- **Direcionamento operacional:** Equipes de fluidez e engenharia de tráfego devem priorizar o horário comercial (`07h-19h`), enquanto **blitz de velocidade e alcoolemia precisam ser antecipadas para começar às 19h**, e não apenas na madrugada.
 
-- **Objetivo:** Isolar o efeito líquido (*ceteris paribus*) de horário, fim de semana, modais envolvidos, tipo de sinistro e região sobre a chance de gravidade (`target_grave_fatal = 1`), controlando simultaneamente pela tendência anual (`2021–2026`).
-- **Rigor metodológico e diagnóstico:**
-  - **Base limpa (`N = 83.928`):** exclusão dos últimos 60 dias em consolidação e remoção de `Incêndio` (35 ocorrências com `0` casos graves, prevenindo *separação completa* no MLE).
-  - **Seleção temporal guiada por dados ("Efeito das 18h"):** a auditoria hora a hora revelou que **18h** é a hora de maior volume do dia (`6.635` sinistros), mas de severidade moderada (`7,87%`, típico de congestionamento), enquanto a gravidade dispara a partir das **19h** (atingindo **24,34% às 22h**). Comparando 4 especificações temporais, o modelo de **4 turnos com corte às 19h** venceu em **AIC (`34.212,1`)**, **BIC (`34.464,3`)**, **Pseudo-$R^2$ (`0,1984`)** e **PR-AUC (`0,2633` — `3,76x` acima do acaso)**, com **ROC-AUC = `0,8368`**, superando inclusive a codificação cíclica (`seno/cosseno`).
-  - **Ausência de multicolinearidade:** VIF máximo de **`2,29`** (muito abaixo do limite prático de `5,0`).
-- **Principais achados (efeito líquido controlado):**
-  - **Vulnerabilidade física no topo:** `Atropelamento` (**`10,70x`** vs. Colisão), `Motocicleta` (**`6,28x`**), `Bicicleta` (**`5,40x`**) e `Patinete` (**`3,93x`**).
-  - **Noite supera a Madrugada:** o bloco **Noite `19h–23h` (`3,11x` `[2,90–3,33]`)** apresenta risco estatisticamente superior à própria **Madrugada `00h–05h` (`2,17x` `[1,92–2,45]`)** frente à Tarde/Pico (`12h–18h`), enquanto a **Manhã (`06h–11h`)** é o turno de menor gravidade relativa (**`0,89x`**).
-  - **Espaço e calendário:** **Zona Sul (`1,54x`)** e **Leste (`1,23x`)** apresentam maior gravidade que o Centro mesmo mantendo modais e horários iguais — corroborando o ranking *Empirical Bayes*. **Fins de semana** elevam as chances em **`1,35x`**.
-  - **Auditoria de dados:** ocorrências com tipo `Não informado` apresentam **`2,31x`** mais chances de gravidade, indicando sub-preenchimento concentrado em sinistros severos.
-- **Engenharia em produção (*Quality Gate* & Monitoramento):**
-  - O módulo `src/fatores_risco_logit.py` possui travas automáticas contra separação no MLE (incluindo proteção para virada de ano), valida convergência, finitude dos intervalos (`IC_sup <= 100`) e piso de `ROC-AUC >= 0,75` antes de gravar no banco de forma atômica, e registra métricas e ORs-sentinela (`Atropelamento`, `Motocicleta`, `Noite`) em `gold.historico_metricas_logit` a cada execução.
+### 4. Desigualdade Espacial e Corredores Prioritários (Empirical Bayes)
+- Ranquear ruas apenas pela taxa bruta (`graves / total`) distorce a priorização por causa de vias pequenas com poucos registros (ex.: `1/1 = 100%`), enquanto olhar apenas o volume absoluto favorece apenas as maiores avenidas centrais.
+- Aplicando **Empirical Bayes (Beta-Binomial)** sobre **2.889 logradouros**, o ranking ordena as vias pelo **risco mínimo confirmado** (limite inferior de 95% de credibilidade), equilibrando gravidade e histórico acumulado.
+- O Top 15 revela severidade concentrada em **corredores periféricos e eixos da Zona Sul, Extremo Sul e Lomba do Pinheiro** - liderados por *R. Ten. Alpoim* (risco mínimo confirmado de `12,11%`), *Av. Edgar Pires de Castro* (`11,04%`), *Estr. João Antônio Silveira* (`10,78%`), *Av. Lami* (`10,68%`), *Estr. Costa Gama* (`10,28%`), *Estr. João de Oliveira Remião* (`9,32%`) e *Av. Prof. Oscar Pereira* (`8,90%`) - todos praticamente o dobro da média municipal (**6,66%**).
+- Mesmo controlando veículo e horário, **Zona Sul (`1,54x`)** e **Zona Leste (`1,23x`)** permanecem mais letais que o Centro, indicando necessidade de intervenções viárias (iluminação, travessias seguras e fiscalização eletrônica).
 
----
-
-### 4. Painel Executivo Interativo (Streamlit)
-O dashboard consome exclusivamente a camada `gold` do Neon PostgreSQL e organiza a tomada de decisão em **5 abas**:
-
-1. **Visão Geral:** KPIs com variação YoY e sparklines, evolução mensal (com destaque para a enchente de 2024 e filtro de consolidação de 60 dias) e proporção de óbitos no local vs. até 30 dias.
-2. **Horários de Ação:** perfil horário combinado e matrizes dia × hora separando volume (gestão de fluidez) de severidade (escala de blitz e fiscalização).
-3. **Corredores Prioritários:** ranking interativo *Empirical Bayes* (risco mínimo confirmado vs. estimado), mapa espacial de Porto Alegre, busca de logradouros e exportação em CSV.
-4. **Perfil das Vítimas:** distribuição demográfica e taxa de vulnerabilidade por faixa etária, sexo e papel no trânsito.
-5. **Fatores de Risco:** *Forest Plot* interativo em escala logarítmica, **Simulador de Perfil de Risco ("E se...?")**, tabela completa auditável e monitoramento histórico do pipeline.
+### 5. Público-Alvo para Campanhas Educativas
+- **Foco em volume:** Homens condutores entre **18 e 35 anos** concentram **~68%** de todas as vítimas registradas.
+- **Foco em vulnerabilidade:** Os extremos etários sofrem as maiores taxas de gravidade - **11 a 17 anos (~30%)** e **60+ anos (~27%)** - impulsionados pela exposição como pedestres (`28,9%` e `34,5%` das vítimas nessas faixas, respectivamente).
 
 ---
 
-## Arquitetura do Projeto
+## O Painel Executivo (`app.py`)
+
+O dashboard consome dados consolidados do **Neon PostgreSQL** e organiza a análise em **5 abas**:
+
+1. **Visão Geral (*O quê*):** KPIs com variação anual (YoY), tendências mensais de volume vs. gravidade, alerta da enchente de 2024 e proporção de óbitos no local vs. até 30 dias.
+2. **Fatores de Risco (*Por quê*):** Comparação visual do impacto isolado de cada fator (*Odds Ratios*), **Simulador de Perfil de Risco** para testar cenários (ex.: *Moto + Noite + Atropelamento*) e trilha de auditoria do modelo.
+3. **Corredores Prioritários (*Onde*):** Alternância entre **Risco Real (Empirical Bayes)** e **Volume Absoluto**, mapa interativo de Porto Alegre e busca rápida por qualquer logradouro da cidade.
+4. **Horários de Ação (*Quando*):** Curva horária e mapas de calor (Dia da Semana x Hora) separando onde está o volume (trânsito) de onde está a gravidade (fiscalização).
+5. **Perfil das Vítimas (*Quem*):** Cruzamento de faixa etária, sexo e papel no trânsito (condutor, passageiro, pedestre) com taxas de gravidade e letalidade.
+
+---
+
+## Arquitetura e Automação
+
+O pipeline é atualizado automaticamente via **GitHub Actions** (`main.py`), processando os CSVs públicos da EPTC até o banco analítico com validações automáticas de integridade (idempotência por hash `SHA-256`, snapshots históricos compactados, proteção contra arquivos truncados ou alteração de layout na fonte e travas de estabilidade estatística antes de atualizar o painel):
 
 ```text
 Dados Abertos EPTC (CSV)
         │
         ▼
-GitHub Actions / main.py (orquestração automatizada)
+GitHub Actions / main.py (atualização agendada + validação de integridade)
         │
-        ├── 1. Bronze / Extração   (src/extract.py)
-        ├── 2. Silver / Limpeza    (src/transform.py → src/load.py)
-        │       ├── silver.acidentes
-        │       └── silver.vitimas
-        ├── 3. Gold / Analytics    (src/gold.py)
-        │       ├── gold.abt_acidentes
-        │       ├── gold.kpi_mensal
-        │       ├── gold.risco_horario
-        │       ├── gold.ranking_vias
-        │       └── gold.perfil_vitimas
-        └── 4. Modelagem Estatística (com Quality Gates)
-                ├── src/model_empirical_bayes.py → gold.vias_risco_eb
-                └── src/fatores_risco_logit.py   → gold.fatores_risco_logit
-                                                 → gold.historico_metricas_logit
+        ├── 1. Extração & Snapshots  (src/extract.py)
+        ├── 2. Padronização & Carga  (src/transform.py -> src/load.py)
+        ├── 3. Camada Analítica Gold (src/gold.py)
+        └── 4. Modelos Estatísticos  (src/model_empirical_bayes.py & src/fatores_risco_logit.py)
         │
         ▼
-Consumo Analítico
-  ├── Notebooks de auditoria (notebooks/01 a 03)
-  └── Painel Executivo Interativo (Streamlit + Plotly)
+Neon PostgreSQL ──► Painel Executivo Interativo (Streamlit + Plotly)
 ```
+
+---
 
 ## Estrutura do Repositório
 
-```
-├── .github/workflows/                # Automação periódica do pipeline no Neon
+```text
+├── .github/workflows/                # Orquestração automatizada do pipeline
 ├── notebooks/
-│   ├── 01_eda.ipynb                  # EDA (queries SQL, gráficos e regras de negócio)
-│   ├── 02_empirical_bayes.ipynb      # Modelagem Empirical Bayes e ranking conservador
-│   └── 03_regressao_logistica.ipynb  # Regressão Logística, seleção temporal e Odds Ratios
+│   ├── 01_eda.ipynb                  # Diagnóstico exploratório e regras de negócio
+│   ├── 02_empirical_bayes.ipynb      # Modelagem espacial Empirical Bayes
+│   └── 03_regressao_logistica.ipynb  # Seleção temporal e fatores de risco (Odds Ratios)
 ├── src/
-│   ├── extract.py                    # Extração dos dados abertos da EPTC
-│   ├── transform.py                  # Limpeza, tipagem e padronização (Silver)
-│   ├── load.py                       # Carga no PostgreSQL (Neon)
-│   ├── gold.py                       # Construção da ABT e tabelas analíticas (Gold)
-│   ├── model_empirical_bayes.py      # Cálculo automatizado de gold.vias_risco_eb
-│   └── fatores_risco_logit.py        # Regressão Logística + Quality Gate + Histórico
-├── main.py                           # Orquestrador completo (Bronze → Gold → Modelos)
+│   ├── config.py                     # Configurações e variáveis de ambiente
+│   ├── extract.py                    # Ingestão dos dados abertos da EPTC
+│   ├── transform.py                  # Limpeza, padronização e validações
+│   ├── load.py                       # Carga transacional no Neon PostgreSQL
+│   ├── gold.py                       # Indicadores executivos e tabela analítica
+│   ├── model_empirical_bayes.py      # Ranking conservador de vias críticas
+│   └── fatores_risco_logit.py        # Estimação dos multiplicadores de risco
+├── main.py                           # Orquestrador ponta a ponta
 ├── app.py                            # Painel Executivo em Streamlit
-├── requirements.txt                  # Dependências do projeto
-└── README.md
+└── requirements.txt                  # Dependências do projeto
 ```
 
-## Como Reproduzir o Projeto
+---
 
-Os resultados e gráficos da análise já podem ser visualizados diretamente em [`notebooks/01_eda.ipynb`](notebooks/01_eda.ipynb). Caso queira executar o pipeline e a EDA em seu próprio ambiente:
+## Como Executar Localmente
 
-1. Clone o repositório e instale as dependências (`pip install -r requirements.txt`).
-2. Crie um banco PostgreSQL próprio (ex.: [Neon](https://neon.tech/) ou local) e configure um arquivo `.env` na raiz com a sua string de conexão:
-```env
-   DATABASE_URL=postgresql://usuario:senha@host/banco
-```
+Os diagnósticos detalhados podem ser consultados diretamente na pasta [`notebooks/`](notebooks/). Para rodar o pipeline e abrir o dashboard em seu ambiente:
+
+1. **Clone o repositório e instale as dependências:**
+   ```bash
+   git clone [https://github.com/seu-usuario/seu-repositorio.git](https://github.com/seu-usuario/seu-repositorio.git)
+   cd seu-repositorio
+   python -m venv .venv
+   source .venv/bin/activate  # Linux/macOS
+   # .venv\Scripts\activate   # Windows
+   pip install -r requirements.txt
+   ```
+
+2. **Configure a conexão com o PostgreSQL:**
+   Crie um arquivo `.env` na raiz do projeto:
+   ```env
+   DATABASE_URL=postgresql://usuario:senha@host/banco?sslmode=require
+   ```
+
+3. **Execute o pipeline e inicie o painel:**
+   ```bash
+   python main.py --forcar
+   streamlit run app.py
+   ```
+
+---
+
+## Conecte-se Comigo
+
+*Siga os links abaixo para saber mais sobre minha trajetória profissional e me contatar:*
+
+<div> 
+  <a href="mailto:miguel.gms31@gmail.com"><img src="https://img.shields.io/badge/-Gmail-%23333?style=for-the-badge&logo=gmail&logoColor=white" target="_blank"></a>
+  <a href="https://www.linkedin.com/in/miguelgms31/" target="_blank"><img src="https://img.shields.io/badge/-LinkedIn-%230077B5?style=for-the-badge&logo=linkedin&logoColor=white" target="_blank"></a>
+  <a href="http://lattes.cnpq.br/2943203054995050" target="_blank"><img src="https://img.shields.io/badge/-Lattes-%230077B5?style=for-the-badge&logo=google-scholar&logoColor=white" target="_blank"></a>
+</div>
