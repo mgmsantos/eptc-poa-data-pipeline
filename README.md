@@ -196,7 +196,7 @@ streamlit run app.py
 ## Limitações e cuidados de interpretação
  
 - Os resultados descrevem **associações**, não causalidade. Os *Odds Ratios* comparam as chances (odds) de um desfecho grave entre acidentes equivalentes, e não indicam diretamente a probabilidade de gravidade.
-- O boletim de ocorrência não registra velocidade nem alcoolemia, fatores centrais para a gravidade e que ficam fora do modelo.
+- O boletim de ocorrência não registra variáveis, como: velocidade nem alcoolemia, entre outros, que são fatores centrais para a gravidade e que ficam fora do modelo.
 - Os indicadores mais recentes estão sujeitos a revisão até a consolidação hospitalar e do IML, motivo da janela de 60 dias.
 - A análise espacial depende da qualidade do preenchimento do logradouro no boletim.
  
