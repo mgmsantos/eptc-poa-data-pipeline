@@ -76,7 +76,7 @@ st.markdown(
             --shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
         }
 
-        html, body, .stApp, [class*="st-"], button, input, textarea {
+        html, body, .stApp, [class*="st-"], button, input, textarea, p, li, span, div {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         }
         span[data-testid="stIconMaterial"], .material-icons, .material-symbols-rounded {
@@ -98,25 +98,110 @@ st.markdown(
             background-color: var(--surface);
             border-right: 1px solid var(--border);
         }
+        .side-brand {
+            padding-bottom: 0.85rem;
+            margin-bottom: 0.9rem;
+            border-bottom: 1px solid var(--border);
+        }
         .side-eyebrow {
-            font-size: 0.7rem;
+            font-size: 0.68rem;
             font-weight: 700;
             letter-spacing: 0.08em;
             text-transform: uppercase;
-            color: var(--muted);
-            margin-bottom: 0.25rem;
+            color: var(--primary);
+            margin-bottom: 0.2rem;
         }
         .side-title {
             font-size: 1.05rem;
             font-weight: 700;
             color: var(--ink);
             letter-spacing: -0.02em;
-            margin-bottom: 1rem;
+            margin: 0;
+        }
+        .side-section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.4rem;
+            margin: 0.35rem 0 0.55rem 0;
+        }
+        .side-section-title {
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--muted);
+        }
+        .side-scope-tag {
+            font-size: 0.66rem;
+            font-weight: 600;
+            color: #1D4ED8;
+            background: #DBEAFE;
+            padding: 0.1rem 0.48rem;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .side-helper {
+            font-size: 0.74rem;
+            color: var(--muted);
+            line-height: 1.45;
+            margin-top: -0.25rem;
+            margin-bottom: 0.6rem;
+        }
+        .side-box {
+            background: #F8FAFC;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0.75rem 0.85rem;
+            margin-top: 0.6rem;
         }
         .side-note {
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             color: var(--muted);
-            line-height: 1.6;
+            line-height: 1.55;
+        }
+        .side-note strong {
+            color: var(--ink);
+            font-weight: 600;
+        }
+        .author-card {
+            background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+            border: 1px solid var(--border);
+            border-top: 3px solid var(--primary);
+            border-radius: 10px;
+            padding: 0.8rem 0.9rem;
+            margin-top: 0.75rem;
+        }
+        .author-eyebrow {
+            font-size: 0.66rem;
+            font-weight: 700;
+            letter-spacing: 0.07em;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 0.25rem;
+        }
+        .author-name {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--ink);
+            margin-bottom: 0.45rem;
+        }
+        .author-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: #1D4ED8 !important;
+            background: #EFF6FF;
+            border: 1px solid #BFDBFE;
+            padding: 0.3rem 0.65rem;
+            border-radius: 8px;
+            text-decoration: none !important;
+            transition: background 0.15s ease;
+        }
+        .author-link:hover {
+            background: #DBEAFE;
         }
 
         /* ---------- Capa Executiva ---------- */
@@ -189,6 +274,44 @@ st.markdown(
             color: #92400E;
         }
 
+        /* ---------- Faixa de Escopo por Aba ---------- */
+        .scope-bar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.55rem;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0.55rem 0.95rem;
+            margin-bottom: 0.9rem;
+            box-shadow: var(--shadow);
+        }
+        .scope-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 0.16rem 0.6rem;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .scope-badge.dynamic {
+            background: #DBEAFE;
+            color: #1D4ED8;
+        }
+        .scope-badge.fixed {
+            background: #F1F5F9;
+            color: #334155;
+        }
+        .scope-badge.warn {
+            background: #FEF3C7;
+            color: #92400E;
+        }
+        .scope-text {
+            font-size: 0.8rem;
+            color: var(--muted);
+            line-height: 1.4;
+        }
+
         /* ---------- Faixa de Contexto / Guia Rápido ---------- */
         .context-bar {
             background: var(--surface);
@@ -202,7 +325,157 @@ st.markdown(
         .context-bar-text {
             font-size: 0.83rem;
             color: var(--text);
-            line-height: 1.45;
+            line-height: 1.5;
+        }
+
+        /* ---------- Expanders Padronizados ---------- */
+        div[data-testid="stExpander"] {
+            background-color: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            margin-bottom: 0.65rem;
+            overflow: hidden;
+        }
+        div[data-testid="stExpander"] details summary {
+            padding: 0.85rem 1.1rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--ink);
+            background-color: var(--surface);
+        }
+        div[data-testid="stExpander"] details summary p {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--ink);
+        }
+
+        /* ---------- Seção Metodológica Padronizada ---------- */
+        .meth-wrap {
+            padding: 0.2rem 0.1rem 0.35rem 0.1rem;
+        }
+        .meth-lead {
+            font-size: 0.83rem;
+            color: var(--text);
+            line-height: 1.55;
+            margin-bottom: 0.95rem;
+        }
+        .meth-subtitle {
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--muted);
+            margin: 1rem 0 0.55rem 0;
+            padding-bottom: 0.35rem;
+            border-bottom: 1px solid var(--border);
+        }
+        .meth-subtitle.first {
+            margin-top: 0.1rem;
+        }
+        .meth-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.75rem;
+            margin-bottom: 0.85rem;
+        }
+        .meth-card {
+            background: #F8FAFC;
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--primary);
+            border-radius: 10px;
+            padding: 0.82rem 0.95rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            box-sizing: border-box;
+        }
+        .meth-card.accent-slate { border-left-color: var(--ink); }
+        .meth-card.accent-danger { border-left-color: var(--danger); }
+        .meth-card.accent-amber { border-left-color: var(--amber); }
+
+        .meth-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+        .meth-card-title {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: var(--ink);
+            line-height: 1.3;
+        }
+        .meth-tag {
+            font-size: 0.67rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #1D4ED8;
+            background: #DBEAFE;
+            padding: 0.13rem 0.52rem;
+            border-radius: 999px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .meth-tag.slate { color: #334155; background: #E2E8F0; }
+        .meth-tag.red   { color: #BE123C; background: #FFE4E6; }
+        .meth-tag.amber { color: #B45309; background: #FEF3C7; }
+
+        .meth-card-desc {
+            font-size: 0.8rem;
+            color: var(--text);
+            line-height: 1.52;
+        }
+        .meth-pill {
+            display: inline-block;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--ink);
+            background: #E2E8F0;
+            padding: 0.03rem 0.4rem;
+            border-radius: 6px;
+        }
+        .meth-note {
+            background: #F1F5F9;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.68rem 0.9rem;
+            font-size: 0.79rem;
+            color: var(--text);
+            line-height: 1.5;
+            margin-bottom: 0.85rem;
+        }
+        .meth-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 0.65rem;
+            margin-top: 0.4rem;
+        }
+        .meth-stat {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            padding: 0.65rem 0.8rem;
+        }
+        .meth-stat-label {
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--muted);
+            margin-bottom: 0.22rem;
+        }
+        .meth-stat-value {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--ink);
+            font-variant-numeric: tabular-nums;
+        }
+        .meth-stat-sub {
+            font-size: 0.72rem;
+            color: var(--muted);
+            margin-top: 0.12rem;
         }
 
         /* ---------- Cartões KPI (Listra Superior + Sparkline + Pílula + Delta) ---------- */
@@ -386,6 +659,7 @@ st.markdown(
             .pbi-header { flex-direction: column; align-items: flex-start; padding: 1.2rem 1.25rem; }
             .pbi-header h1 { font-size: 1.35rem; }
             .card-sub { white-space: normal; }
+            .meth-grid { grid-template-columns: 1fr; }
         }
     </style>
     """,
@@ -444,14 +718,14 @@ def calc_delta(df, col, den=None, df_base=None):
     - den=None: variação % da média mensal (robusto a ano incompleto).
     - den informado: variação em p.p. da taxa 100 * sum(col) / sum(den).
     """
-    anos = sorted(df["ano"].unique())
-    if not anos:
+    anos_df = [int(a) for a in sorted(df["ano"].dropna().unique())]
+    if not anos_df:
         return None
-    if len(anos) >= 2:
-        a, b = anos[-1], anos[-2]
+    if len(anos_df) >= 2:
+        a, b = anos_df[-1], anos_df[-2]
         da, db = df[df["ano"] == a], df[df["ano"] == b]
     elif df_base is not None:
-        a = anos[0]
+        a = anos_df[0]
         b = a - 1
         da = df[df["ano"] == a]
         db = df_base[df_base["ano"] == b]
@@ -474,9 +748,9 @@ def calc_delta(df, col, den=None, df_base=None):
 
 
 def delta_row_html(delta) -> str:
-    """Para sinistros e mortes, subir é ruim (vermelho) e cair é bom (verde)."""
+    """Para acidentes e mortes, subir é ruim (vermelho) e cair é bom (verde)."""
     if delta is None:
-        return '<div class="kpi-row"><span class="kpi-pill pill-gray">—</span><span class="kpi-meta-txt">sem base anterior</span></div>'
+        return '<div class="kpi-row"><span class="kpi-pill pill-gray">-</span><span class="kpi-meta-txt">sem base anterior</span></div>'
     valor, unidade, a, b = delta
     if abs(valor) < 0.05:
         cls, seta = "pill-gray", "•"
@@ -518,6 +792,16 @@ def card_head(title: str, sub: str = ""):
 def callout(text: str, alert: bool = False):
     cls = "callout alert" if alert else "callout"
     st.markdown(f'<div class="{cls}">{text}</div>', unsafe_allow_html=True)
+
+
+def scope_bar(badge: str, text: str, kind: str = "dynamic"):
+    st.markdown(
+        f'<div class="scope-bar">'
+        f'  <span class="scope-badge {kind}">{badge}</span>'
+        f'  <span class="scope-text">{text}</span>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def sparkline_svg(values, color=COLORS["primary"], w=94, h=34) -> str:
@@ -699,6 +983,11 @@ def load_gold_data():
     df_vias = _read_sql_safe("SELECT * FROM gold.ranking_vias;", engine)
     df_vit = _read_sql_safe("SELECT * FROM gold.perfil_vitimas;", engine)
 
+    if "ano" in df_hora.columns:
+        df_hora["ano"] = df_hora["ano"].astype(int)
+    if "ano" in df_vit.columns:
+        df_vit["ano"] = df_vit["ano"].astype(int)
+
     if "via" in df_vias.columns:
         df_vias["via_label"] = df_vias["via"].apply(fmt_via)
 
@@ -736,6 +1025,13 @@ def load_gold_data():
 
     try:
         df_logit = _read_sql_safe("SELECT * FROM gold.fatores_risco_logit;", engine)
+        if not df_logit.empty and "fator" in df_logit.columns:
+            df_logit["fator"] = (
+                df_logit["fator"]
+                .astype(str)
+                .str.replace("–", "-", regex=False)
+                .str.replace("—", "-", regex=False)
+            )
     except Exception:
         df_logit = pd.DataFrame()
 
@@ -750,62 +1046,129 @@ def load_gold_data():
         df_logit_hist = pd.DataFrame()
 
     df_kpi["mes"] = pd.to_datetime(df_kpi["mes"])
-    df_kpi["ano"] = df_kpi["mes"].dt.year
-    df_kpi["mes_num"] = df_kpi["mes"].dt.month
+    df_kpi["ano"] = df_kpi["mes"].dt.year.astype(int)
+    df_kpi["mes_num"] = df_kpi["mes"].dt.month.astype(int)
     return df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist
 
 
 df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist = load_gold_data()
 
 # ==============================================================================
-# BARRA LATERAL
+# BARRA LATERAL (FILTROS, CONTEXTO E AUTORIA)
 # ==============================================================================
-with st.sidebar:
-    st.markdown('<div class="side-eyebrow">Controles</div>', unsafe_allow_html=True)
-    st.markdown('<div class="side-title">Segmentação de Dados</div>', unsafe_allow_html=True)
+anos = [int(a) for a in sorted(df_kpi["ano"].dropna().unique())]
+default_anos = (anos[0], anos[-1]) if len(anos) > 1 else anos[0]
 
-    anos = sorted(df_kpi["ano"].unique())
+
+def _restaurar_filtros():
     if len(anos) > 1:
-        ano_ini, ano_fim = st.select_slider(
-            "Período (Anos)",
-            options=anos,
-            value=(anos[0], anos[-1]),
-        )
-    else:
-        ano_ini = ano_fim = anos[0]
+        st.session_state["filtro_anos_v2"] = default_anos
+    st.session_state["filtro_meses_v2"] = []
+    st.session_state["filtro_consolidacao_v2"] = True
 
-    meses_sel = st.multiselect(
-        "Meses (Visão Geral)",
-        options=list(MESES_MAPA.keys()),
-        default=[],
-        format_func=lambda m: MESES_MAPA[m],
-        placeholder="Todos os meses",
-        help="Filtre um ou mais meses para comparar sazonalidade entre anos. Vazio = todos os meses.",
+
+hora_tem_ano = "ano" in df_hora.columns
+vit_tem_ano = "ano" in df_vit.columns
+
+with st.sidebar:
+    st.markdown(
+        '<div class="side-brand">'
+        '  <div class="side-eyebrow">EPTC Porto Alegre</div>'
+        '  <div class="side-title">Segmentação de Dados</div>'
+        '</div>',
+        unsafe_allow_html=True,
     )
 
-    st.markdown("---")
-    st.markdown("**Controles de Qualidade**")
+    escopo_anos_tag = "3 abas" if (hora_tem_ano and vit_tem_ano) else "Visão Geral"
+    st.markdown(
+        f'<div class="side-section-head">'
+        f'  <span class="side-section-title">Recorte de Período</span>'
+        f'  <span class="side-scope-tag">{escopo_anos_tag}</span>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    if len(anos) > 1:
+        ano_ini, ano_fim = st.select_slider(
+            "Intervalo de anos",
+            options=anos,
+            value=default_anos,
+            key="filtro_anos_v2",
+        )
+        ano_ini, ano_fim = int(ano_ini), int(ano_fim)
+    else:
+        ano_ini = ano_fim = int(anos[0])
+
+    st.markdown(
+        '<div class="side-section-head" style="margin-top:0.75rem;">'
+        '  <span class="side-section-title">Sazonalidade e Qualidade</span>'
+        '  <span class="side-scope-tag">Visão Geral</span>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+    meses_sel = st.multiselect(
+        "Filtrar meses",
+        options=[int(m) for m in MESES_MAPA.keys()],
+        default=[],
+        format_func=lambda m: MESES_MAPA[int(m)],
+        placeholder="Todos os meses",
+        key="filtro_meses_v2",
+        help="Compare meses específicos entre os anos selecionados na Visão Geral. Deixe vazio para ver a série completa.",
+    )
+
     excluir_consolidacao = st.toggle(
         "Excluir últimos 60 dias",
         value=True,
-        help="Remove meses em janela de consolidação (óbitos até 30 dias após o sinistro).",
+        key="filtro_consolidacao_v2",
+        help="Remove meses em janela de consolidação (óbitos ocorridos até 30 dias após o acidente).",
     )
-    excluir_enchente = st.toggle(
-        "Excluir enchente (mai–jun/2024)",
-        value=False,
-        help="Oculta maio e junho de 2024 para analisar a tendência sem o choque das enchentes.",
+    st.markdown(
+        '<div class="side-helper">'
+        'Evita subnotificação de óbitos registrados até 30 dias após a ocorrência.'
+        '</div>',
+        unsafe_allow_html=True,
     )
 
-    st.markdown("---")
+    filtros_alterados = (
+        (len(anos) > 1 and (ano_ini, ano_fim) != default_anos)
+        or bool(meses_sel)
+        or not excluir_consolidacao
+    )
+    if filtros_alterados:
+        st.button(
+            "Restaurar filtros padrão",
+            on_click=_restaurar_filtros,
+            use_container_width=True,
+        )
+
     ultima_att = pd.to_datetime(df_kpi["atualizado_em"].max()).strftime("%d/%m/%Y %H:%M")
+    texto_escopo_side = (
+        "<strong>Anos:</strong> Visão Geral, Horários e Vítimas.<br>"
+        "<strong>Modelos:</strong> Fatores de Risco e Corredores usam todo o histórico consolidado."
+        if (hora_tem_ano and vit_tem_ano)
+        else "Os filtros atuam na <em>Visão Geral</em>. As demais abas usam o histórico consolidado completo."
+    )
     st.markdown(
-        f'<div class="side-note">'
-        f'<strong>Fonte:</strong> Dados Abertos EPTC<br>'
-        f'<strong>Database:</strong> Neon PostgreSQL<br>'
-        f'<strong>Atualização:</strong> {ultima_att}<br><br>'
-        f'Os filtros temporais atuam sobre a aba <em>Visão Geral</em>. '
-        f'As demais abas utilizam o histórico consolidado completo.'
+        f'<div class="side-box">'
+        f'  <div class="side-note">'
+        f'    <strong>Fonte:</strong> Dados Abertos EPTC<br>'
+        f'    <strong>Banco:</strong> Neon PostgreSQL<br>'
+        f'    <strong>Atualização:</strong> {ultima_att}<br><br>'
+        f'    {texto_escopo_side}'
+        f'  </div>'
         f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        '<div class="author-card">'
+        '  <div class="author-eyebrow">Autoria do Projeto</div>'
+        '  <div class="author-name">Miguel Santos</div>'
+        '  <a class="author-link" href="https://www.linkedin.com/in/miguelgms31/" target="_blank" rel="noopener noreferrer">'
+        '    LinkedIn - /in/miguelgms31'
+        '  </a>'
+        '</div>',
         unsafe_allow_html=True,
     )
 
@@ -813,8 +1176,6 @@ with st.sidebar:
 df_kpi_base = df_kpi.copy()
 if excluir_consolidacao:
     df_kpi_base = df_kpi_base[~df_kpi_base["is_em_consolidacao"]]
-if excluir_enchente:
-    df_kpi_base = df_kpi_base[~df_kpi_base["is_enchente_2024"]]
 if meses_sel:
     df_kpi_base = df_kpi_base[df_kpi_base["mes_num"].isin(meses_sel)]
 
@@ -824,6 +1185,9 @@ df_kpi_f = (
     .copy()
 )
 
+periodo_str = f"{ano_ini}" if ano_ini == ano_fim else f"{ano_ini}-{ano_fim}"
+recorte_reduzido = len(anos) > 1 and (ano_ini, ano_fim) != default_anos
+
 # ==============================================================================
 # CAPA EXECUTIVA + CHIPS DE FILTROS ATIVOS
 # ==============================================================================
@@ -831,8 +1195,8 @@ st.markdown(
     f"""
     <div class="pbi-header">
         <div>
-            <h1>Monitoramento de Sinistros de Trânsito - Porto Alegre (RS)</h1>
-            <p>Painel Executivo de Segurança Viária • Base Oficial EPTC ({ano_ini}–{ano_fim})</p>
+            <h1>Monitoramento de Acidentes de Trânsito - Porto Alegre (RS)</h1>
+            <p>Painel Executivo de Segurança Viária • Base Oficial EPTC ({periodo_str})</p>
         </div>
         <div class="pbi-badge">Atualizado em {ultima_att}</div>
     </div>
@@ -840,19 +1204,15 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-chips = [f'<span class="chip">Período: {ano_ini}–{ano_fim}</span>']
+chips = [f'<span class="chip {"on" if recorte_reduzido else ""}">Período: {periodo_str}</span>']
 if meses_sel and len(meses_sel) < 12:
-    meses_txt = ", ".join(MESES_MAPA[m] for m in sorted(meses_sel))
+    meses_txt = ", ".join(MESES_MAPA[int(m)] for m in sorted(meses_sel))
     chips.append(f'<span class="chip on">Meses: {meses_txt}</span>')
 else:
     chips.append('<span class="chip">Meses: Todos</span>')
 chips.append(
     '<span class="chip on">Sem últimos 60 dias</span>' if excluir_consolidacao
     else '<span class="chip">Com meses em consolidação</span>'
-)
-chips.append(
-    '<span class="chip on">Sem enchente 2024</span>' if excluir_enchente
-    else '<span class="chip">Com enchente 2024</span>'
 )
 st.markdown(
     f'<div class="chips"><span class="chips-label">Filtros ativos</span>{"".join(chips)}</div>',
@@ -864,7 +1224,7 @@ if df_kpi_f.empty:
     st.stop()
 
 # ==============================================================================
-# ABAS (FUNIL EXECUTIVO: O QUÊ → POR QUÊ → ONDE → QUANDO → QUEM)
+# ABAS (FUNIL EXECUTIVO: O QUÊ -> POR QUÊ -> ONDE -> QUANDO -> QUEM)
 # ==============================================================================
 tab_geral, tab_fatores, tab_corredores, tab_horarios, tab_vitimas = st.tabs([
     "Visão Geral",
@@ -875,7 +1235,7 @@ tab_geral, tab_fatores, tab_corredores, tab_horarios, tab_vitimas = st.tabs([
 ])
 
 # ------------------------------------------------------------------------------
-# ABA 1 — VISÃO GERAL
+# ABA 1 - VISÃO GERAL
 # ------------------------------------------------------------------------------
 with tab_geral:
     total_acid = int(df_kpi_f["total_acidentes"].sum())
@@ -890,11 +1250,11 @@ with tab_geral:
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         kpi_box(
-            "Total de Sinistros",
+            "Total de Ocorrências",
             fmt_int(total_acid),
             pill=f"~{fmt_int(media_mensal)}/mês",
             pill_class="pill-blue",
-            sub="média no recorte",
+            sub="inclui danos e leves",
             accent="primary",
             delta=calc_delta(df_kpi_f, "total_acidentes", df_base=df_kpi_base),
             show_delta=True,
@@ -903,11 +1263,11 @@ with tab_geral:
         )
     with c2:
         kpi_box(
-            "Graves ou Fatais",
+            "Acidentes Graves ou Fatais",
             fmt_int(total_graves),
             pill=f"{fmt_dec(taxa_grav, 2)}%",
             pill_class="pill-red",
-            sub="taxa de gravidade",
+            sub="das ocorrências",
             accent="danger",
             delta=calc_delta(df_kpi_f, "graves_fatais", df_base=df_kpi_base),
             show_delta=True,
@@ -950,7 +1310,7 @@ with tab_geral:
             if usando_filtro_mes:
                 card_head(
                     "Evolução nos meses selecionados: volume e gravidade",
-                    "Barras = sinistros no mês • Linha = % de graves/fatais mensal",
+                    "Barras = total de acidentes (inclui leves e danos) • Linha = % com vítimas graves ou fatais",
                 )
                 x_vals = df_kpi_f["mes"].dt.strftime("%m/%Y")
                 y_linha = df_kpi_f["pct_grave_fatal"]
@@ -959,7 +1319,7 @@ with tab_geral:
             else:
                 card_head(
                     "Evolução mensal: volume e gravidade",
-                    "Barras = sinistros mensais • Linha = % de graves/fatais (média móvel de 3 meses)",
+                    "Barras = total de acidentes (inclui leves e danos) • Linha = % de graves/fatais (média móvel 3m)",
                 )
                 x_vals = df_kpi_f["mes"]
                 y_linha = (
@@ -978,7 +1338,7 @@ with tab_geral:
                     name="Volume mensal",
                     marker_color=COLORS["primary_soft"],
                     marker_line_width=0,
-                    hovertemplate="%{y:,.0f} sinistros<extra></extra>",
+                    hovertemplate="%{y:,.0f} acidentes<extra></extra>",
                 ),
                 secondary_y=False,
             )
@@ -995,7 +1355,11 @@ with tab_geral:
                 secondary_y=True,
             )
 
-            if not usando_filtro_mes and not excluir_enchente and df_kpi_f["is_enchente_2024"].any():
+            if (
+                not usando_filtro_mes
+                and "is_enchente_2024" in df_kpi_f.columns
+                and df_kpi_f["is_enchente_2024"].any()
+            ):
                 fig_trend.add_vrect(
                     x0="2024-04-20",
                     x1="2024-06-20",
@@ -1019,7 +1383,7 @@ with tab_geral:
 
     with col_side:
         with st.container(border=True):
-            card_head("Momento do óbito", "No local do sinistro vs. até 30 dias depois")
+            card_head("Momento do óbito", "No local do acidente vs. até 30 dias depois")
             if total_mortes > 0:
                 fig_donut = px.pie(
                     names=["No local", "Até 30 dias após"],
@@ -1063,13 +1427,19 @@ with tab_geral:
     )
 
 # ------------------------------------------------------------------------------
-# ABA 2 — FATORES DE RISCO (REGRESSÃO LOGÍSTICA / ODDS RATIOS)
+# ABA 2 - FATORES DE RISCO (REGRESSÃO LOGÍSTICA / ODDS RATIOS)
 # ------------------------------------------------------------------------------
 with tab_fatores:
+    scope_bar(
+        "Histórico Consolidado Completo",
+        "Modelo estatístico ajustado sobre toda a série consolidada para preservar a precisão dos Odds Ratios e ICs (não alterado pelo filtro de anos).",
+        kind="fixed",
+    )
+
     if df_logit.empty:
         st.info(
-            "Tabela `gold.fatores_risco_logit` ainda não disponível. "
-            "Execute o pipeline (`main.py`) para gerar os fatores de risco."
+            "Tabela gold.fatores_risco_logit ainda não disponível. "
+            "Execute o pipeline (main.py) para gerar os fatores de risco."
         )
     else:
         def _rotulo_curto(fator: str) -> str:
@@ -1105,8 +1475,10 @@ with tab_fatores:
         st.markdown(
             '<div class="context-bar">'
             '  <div class="context-bar-text">'
-            '    <strong>Como ler os multiplicadores:</strong> indicam quantas vezes maior é a chance de um sinistro '
-            '    ser <strong>grave ou fatal</strong> quando o fator está presente, mantendo todos os outros fatores constantes.'
+            '    <strong>Como ler os multiplicadores:</strong> nem todo acidente gera vítima grave - a maioria '
+            '    envolve apenas danos materiais ou feridos leves. Os valores abaixo indicam quantas vezes maior '
+            '    é a chance de uma ocorrência resultar em <strong>vítima grave ou fatal</strong> quando cada fator '
+            '    está presente, comparando acidentes equivalentes (<strong>mesmo tipo, veículos, horário, dia, região e ano</strong>).'
             '  </div>'
             '</div>',
             unsafe_allow_html=True,
@@ -1142,7 +1514,7 @@ with tab_fatores:
                     top_tipo["rotulo_curto"],
                     pill=f"{fmt_dec(top_tipo['odds_ratio'], 1)}x mais chance",
                     pill_class="pill-red",
-                    sub=f"de ser grave vs. {ref_tipo_kpi}",
+                    sub=f"de ser grave/fatal vs. {ref_tipo_kpi}",
                     accent="danger",
                     text_value=True,
                     stack_sub=True,
@@ -1158,7 +1530,7 @@ with tab_fatores:
                     top_modal["rotulo_curto"],
                     pill=f"{fmt_dec(top_modal['odds_ratio'], 1)}x mais chance",
                     pill_class="pill-red",
-                    sub=f"de ser grave vs. sem {nome_modal_curto}",
+                    sub=f"de ser grave/fatal vs. sem {nome_modal_curto}",
                     accent="amber",
                     text_value=True,
                     stack_sub=True,
@@ -1172,7 +1544,7 @@ with tab_fatores:
                     top_temp["rotulo_curto"],
                     pill=f"{fmt_dec(top_temp['odds_ratio'], 1)}x mais chance",
                     pill_class="pill-red",
-                    sub=f"de ser grave vs. {ref_temp_kpi}",
+                    sub=f"de ser grave/fatal vs. {ref_temp_kpi}",
                     accent="slate",
                     text_value=True,
                     stack_sub=True,
@@ -1190,7 +1562,7 @@ with tab_fatores:
                     reg_kpi_label,
                     pill=f"{fmt_dec(top_reg['odds_ratio'], 1)}x mais chance",
                     pill_class="pill-amber",
-                    sub=f"de ser grave vs. {ref_reg_kpi}",
+                    sub=f"de ser grave/fatal vs. {ref_reg_kpi}",
                     accent="primary",
                     text_value=True,
                     stack_sub=True,
@@ -1201,12 +1573,14 @@ with tab_fatores:
             fc1, fc2 = st.columns([2.2, 1])
             with fc1:
                 grupos_disp = ["Todos"] + [
-                    g for g in ["Tipo de Sinistro", "Modal", "Temporal", "Região"]
+                    str(g) for g in ["Tipo de Sinistro", "Modal", "Temporal", "Região"]
                     if g in df_mod["grupo"].unique()
                 ]
+                grupo_label_map = {"Tipo de Sinistro": "Tipo de Acidente"}
                 grupo_sel = st.radio(
                     "Dimensão de risco no Forest Plot",
                     options=grupos_disp,
+                    format_func=lambda g: grupo_label_map.get(g, g),
                     horizontal=True,
                 )
             with fc2:
@@ -1234,6 +1608,7 @@ with tab_fatores:
                 if apenas_sig:
                     df_fp = df_fp[df_fp["significativo"]]
                 df_fp = df_fp.sort_values("odds_ratio", ascending=True).reset_index(drop=True)
+                df_fp["grupo_label"] = df_fp["grupo"].replace(grupo_label_map)
 
                 if df_fp.empty:
                     st.info("Nenhum fator encontrado para o filtro selecionado.")
@@ -1279,7 +1654,7 @@ with tab_fatores:
                                     width=0,
                                 ),
                                 customdata=sub[
-                                    ["ic_inf", "ic_sup", "efeito_pct", "p_valor", "grupo"]
+                                    ["ic_inf", "ic_sup", "efeito_pct", "p_valor", "grupo_label"]
                                 ].values,
                                 hovertemplate=(
                                     "<b>%{y}</b><br>"
@@ -1299,7 +1674,7 @@ with tab_fatores:
                             y=df_fp["fator"],
                             mode="text",
                             text=[
-                                f"<b>{fmt_dec(o, 2)}x</b> [{fmt_dec(lo, 2)}–{fmt_dec(hi, 2)}]"
+                                f"<b>{fmt_dec(o, 2)}x</b> [{fmt_dec(lo, 2)}-{fmt_dec(hi, 2)}]"
                                 for o, lo, hi in zip(df_fp["odds_ratio"], df_fp["ic_inf"], df_fp["ic_sup"])
                             ],
                             textposition="middle right",
@@ -1338,7 +1713,7 @@ with tab_fatores:
             with st.container(border=True):
                 card_head(
                     "Simulador de perfil de risco",
-                    "Compare o risco médio de diferentes perfis com base no histórico consolidado da EPTC",
+                    "Compare o risco médio de diferentes perfis no histórico da EPTC",
                 )
 
                 df_turnos = df_mod[df_mod["termo_modelo"].str.contains("faixa_horaria_19h", na=False)]
@@ -1350,16 +1725,16 @@ with tab_fatores:
                 mapa_beta = dict(zip(df_mod["rotulo_curto"], df_mod["beta"]))
                 mapa_or = dict(zip(df_mod["rotulo_curto"], df_mod["odds_ratio"]))
 
-                op_turnos = ["Tarde/Pico 12h–18h (Ref.)"] + sorted(df_turnos["rotulo_curto"].tolist())
-                op_tipos = ["Colisão (Ref.)"] + sorted(df_tipos["rotulo_curto"].tolist())
-                op_regs = ["Centro (Ref.)"] + sorted(df_regs["rotulo_curto"].tolist())
-                op_modais = sorted(df_modais["rotulo_curto"].tolist())
+                op_turnos = ["Tarde/Pico 12h-18h (Ref.)"] + [str(x) for x in sorted(df_turnos["rotulo_curto"].tolist())]
+                op_tipos = ["Colisão (Ref.)"] + [str(x) for x in sorted(df_tipos["rotulo_curto"].tolist())]
+                op_regs = ["Centro (Ref.)"] + [str(x) for x in sorted(df_regs["rotulo_curto"].tolist())]
+                op_modais = [str(x) for x in sorted(df_modais["rotulo_curto"].tolist())]
 
                 idx_noite = next((i for i, t in enumerate(op_turnos) if "Noite" in t), 0)
                 default_modais = [m for m in ["Motocicleta"] if m in op_modais]
 
-                sel_turno = st.selectbox("Turno do sinistro", options=op_turnos, index=idx_noite)
-                sel_tipo = st.selectbox("Tipo de sinistro", options=op_tipos, index=0)
+                sel_turno = st.selectbox("Turno da ocorrência", options=op_turnos, index=idx_noite)
+                sel_tipo = st.selectbox("Tipo de acidente", options=op_tipos, index=0)
                 sel_regiao = st.selectbox("Região", options=op_regs, index=0)
                 sel_modais = st.multiselect(
                     "Veículos envolvidos",
@@ -1442,11 +1817,11 @@ with tab_fatores:
 
                         rotulo_ano = f" ({ano_ref_sim})" if ano_ref_sim else ""
                         kpi_box(
-                            "Gravidade Esperada do Perfil",
+                            "Gravidade Esperada do Perfil (Grave/Fatal)",
                             f"{fmt_dec(prob_sim_pct, 1)}%",
                             pill=f"{fmt_dec(or_combinado, 2)}x • {badge_txt}",
                             pill_class=cls_pill,
-                            sub=f"Cenário-base{rotulo_ano}: {fmt_dec(prob_base_pct, 1)}% (carro, dia útil, 12h–18h, Centro)",
+                            sub=f"Cenário-base{rotulo_ano}: {fmt_dec(prob_base_pct, 1)}% (carro, dia útil, 12h-18h, Centro)",
                             accent=accent_sim,
                             stack_sub=True,
                         )
@@ -1456,7 +1831,7 @@ with tab_fatores:
                             f"{fmt_dec(or_combinado, 2)}x",
                             pill=badge_txt,
                             pill_class=cls_pill,
-                            sub="vs. Colisão de carro, dia útil, 12h–18h, Centro",
+                            sub="vs. Colisão de carro, dia útil, 12h-18h, Centro",
                             accent=accent_sim,
                         )
 
@@ -1481,7 +1856,7 @@ with tab_fatores:
                     st.markdown(
                         f"<div style='font-size:0.74rem;color:{COLORS['muted']};margin-top:0.65rem;line-height:1.45;'>"
                         f"<strong>Nota de uso:</strong> estimativa estratégica baseada nos efeitos isolados do modelo "
-                        f"estatístico (sem termos de interação). Apoia planejamento e priorização — não é um preditor "
+                        f"estatístico (sem termos de interação). Apoia planejamento e priorização - não é um preditor "
                         f"individual em tempo real e não contempla fatores ausentes no boletim (como velocidade e álcool)."
                         f"</div>",
                         unsafe_allow_html=True,
@@ -1493,52 +1868,172 @@ with tab_fatores:
         trecho_turno = ""
         if not row_noite.empty and not row_madrug.empty:
             trecho_turno = (
-                f" No recorte horário, o bloco <strong>19h–23h ({fmt_dec(row_noite['odds_ratio'].iloc[0], 2)}x)</strong> "
-                f"supera estatisticamente a própria madrugada <strong>00h–05h ({fmt_dec(row_madrug['odds_ratio'].iloc[0], 2)}x)</strong>, "
+                f" No recorte horário, o bloco <strong>19h-23h ({fmt_dec(row_noite['odds_ratio'].iloc[0], 2)}x)</strong> "
+                f"supera estatisticamente a própria madrugada <strong>00h-05h ({fmt_dec(row_madrug['odds_ratio'].iloc[0], 2)}x)</strong>, "
                 f"justificando reforço de fiscalização já a partir das 19h."
             )
 
         callout(
-            f"<strong>Síntese causal ({fmt_int(n_obs_logit)} sinistros consolidados):</strong> "
+            f"<strong>Síntese causal ({fmt_int(n_obs_logit)} acidentes consolidados):</strong> "
             f"mesmo controlando simultaneamente horário, região, tipo e tendência anual, "
             f"<strong>{top_tipo['rotulo_curto'] if top_tipo is not None else 'Atropelamento'}</strong> "
-            f"({fmt_dec(top_tipo['odds_ratio'], 1) if top_tipo is not None else '—'}x) e "
+            f"({fmt_dec(top_tipo['odds_ratio'], 1) if top_tipo is not None else '-'}x) e "
             f"<strong>{top_modal['rotulo_curto'] if top_modal is not None else 'Motocicleta'}</strong> "
-            f"({fmt_dec(top_modal['odds_ratio'], 1) if top_modal is not None else '—'}x) dominam a severidade."
+            f"({fmt_dec(top_modal['odds_ratio'], 1) if top_modal is not None else '-'}x) dominam a severidade."
             f"{trecho_turno}",
             alert=True,
         )
 
-        # ---------- Expanders Técnicos (Metodologia + Monitoramento) ----------
+        # ---------- Seção Metodológica Unificada + Monitoramento ----------
         st.markdown("<div style='height: 0.4rem;'></div>", unsafe_allow_html=True)
 
-        pr_txt = (
-            f"{fmt_dec(pr_logit, 3)} ({fmt_dec(pr_logit / prev_logit, 2)}x o acaso)"
+        pr_sub = (
+            f"{fmt_dec(pr_logit / prev_logit, 2)}x acima do acaso"
             if prev_logit
-            else fmt_dec(pr_logit, 3)
+            else "base desbalanceada"
         )
-        with st.expander("Como interpretar o Forest Plot e validar a qualidade do modelo?"):
+        with st.expander("Seção Metodológica - Regressão Logística, Referências e Auditoria", expanded=False):
             st.markdown(
-                f"- **Odds Ratio (linha 1,0x):** valores acima de `1,0x` (vermelho) indicam aumento real na chance "
-                f"de gravidade; abaixo de `1,0x` (verde) indicam menor gravidade relativa; cinza indica efeito sem "
-                f"significância estatística ($p \\ge 0{{,}}05$).\n"
-                f"- **Efeito isolado (*ceteris paribus*):** cada fator é medido mantendo todos os demais constantes "
-                f"(incluindo controle por ano). Por isso, `Automóvel` neutro não significa que carro é seguro — significa "
-                f"que não adiciona risco extra além do horário, tipo de sinistro e demais veículos.\n"
-                f"- **Largura da barra (IC 95%):** intervalos mais largos (como `Patinete`) refletem menor volume "
-                f"histórico de ocorrências, indicando maior incerteza na estimativa.\n"
-                f"- **Escopo do simulador (Inferência vs. Predição):** o modelo foi ajustado sobre 100% da base "
-                f"consolidada via MLE puro (`statsmodels`) para maximizar a precisão dos Odds Ratios e dos intervalos "
-                f"de confiança. As estimativas do simulador ilustram o risco relativo entre perfis históricos e não "
-                f"passaram por validação temporal (*out-of-time*) ou calibração para uso em triagem operacional.\n"
-                f"- **Selo de auditoria do modelo atual:** **{fmt_int(n_obs_logit)}** sinistros consolidados | "
-                f"**ROC-AUC = {fmt_dec(roc_logit, 3)}** | **PR-AUC = {pr_txt}** | "
-                f"**Pseudo-R² = {fmt_dec(r2_logit, 3)}** | Atualizado em **{att_logit}**."
+                f'<div class="meth-wrap">'
+                f'  <div class="meth-lead">'
+                f'    Esta aba utiliza uma <strong>Regressão Logística</strong> ajustada por Máxima Verossimilhança pura '
+                f'    (sem regularização) sobre todo o histórico consolidado para isolar o efeito líquido de cada fator '
+                f'    sobre a chance de um acidente resultar em <strong>vítima grave ou fatal</strong>.'
+                f'  </div>'
+                f'  <div class="meth-subtitle first">1. Como interpretar o Forest Plot e o Simulador</div>'
+                f'  <div class="meth-grid">'
+                f'    <div class="meth-card accent-danger">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Odds Ratio e linha 1,0x</span>'
+                f'        <span class="meth-tag red">Magnitude</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        Valores acima de <span class="meth-pill">1,0x</span> (vermelho) indicam aumento real na chance '
+                f'        de gravidade; abaixo de <span class="meth-pill">1,0x</span> (verde) indicam menor gravidade relativa; '
+                f'        cinza sinaliza efeito sem significância estatística (p ≥ 0,05).'
+                f'      </div>'
+                f'    </div>'
+                f'    <div class="meth-card">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Efeito isolado (ceteris paribus)</span>'
+                f'        <span class="meth-tag">Controle</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        Cada fator é medido comparando acidentes equivalentes em tipo, veículos, horário, dia, região e ano. '
+                f'        Por isso, <span class="meth-pill">Automóvel</span> neutro não significa que carro é seguro - '
+                f'        apenas que não adiciona risco extra além das demais variáveis.'
+                f'      </div>'
+                f'    </div>'
+                f'    <div class="meth-card accent-amber">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Largura da barra (IC 95%)</span>'
+                f'        <span class="meth-tag amber">Incerteza</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        As barras horizontais representam o intervalo de confiança de 95%. Categorias com menor volume '
+                f'        histórico (como <span class="meth-pill">Patinete</span>) apresentam barras mais longas, refletindo '
+                f'        maior margem de incerteza na estimativa.'
+                f'      </div>'
+                f'    </div>'
+                f'    <div class="meth-card accent-slate">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Inferência vs. Predição</span>'
+                f'        <span class="meth-tag slate">Escopo</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        Ajustado em 100% da base consolidada via <span class="meth-pill">statsmodels</span> para garantir '
+                f'        p-valores e ICs sem viés. O simulador compara perfis históricos para planejamento estratégico e não '
+                f'        passou por validação temporal (out-of-time) ou calibração para triagem operacional.'
+                f'      </div>'
+                f'    </div>'
+                f'  </div>'
+                f'  <div class="meth-subtitle">2. Por que Colisão, 12h-18h, Centro e Automóvel são a referência (1,0x)</div>'
+                f'  <div class="meth-lead">'
+                f'    Na Regressão Logística, uma categoria de cada grupo precisa ficar como <strong>régua de comparação (1,0x)</strong> '
+                f'    para evitar multicolinearidade perfeita. A escolha prioriza <strong>estabilidade estatística</strong> '
+                f'    (categorias numerosas) e <strong>clareza de negócio</strong> (cenário mais comum no trânsito).'
+                f'  </div>'
+                f'  <div class="meth-grid">'
+                f'    <div class="meth-card">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Colisão</span>'
+                f'        <span class="meth-tag">Tipo</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        Tipo mais frequente na base (~42% das ocorrências) e de severidade moderada, garantindo '
+                f'        erros-padrão estáveis e comparação intuitiva frente a atropelamentos e quedas.'
+                f'      </div>'
+                f'    </div>'
+                f'    <div class="meth-card">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Tarde/Pico (12h-18h)</span>'
+                f'        <span class="meth-tag">Turno</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        Concentra o maior volume diurno e o pico de congestionamento, destacando com clareza '
+                f'        o salto de severidade na Noite (19h-23h) e na Madrugada (00h-05h).'
+                f'      </div>'
+                f'    </div>'
+                f'    <div class="meth-card">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Centro</span>'
+                f'        <span class="meth-tag">Região</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        Âncora geográfica de tráfego denso e menor velocidade média, permitindo medir o risco '
+                f'        extra de corredores periféricos como a Zona Sul.'
+                f'      </div>'
+                f'    </div>'
+                f'    <div class="meth-card">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Automóvel</span>'
+                f'        <span class="meth-tag">Simulador</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        Entra como variável própria no modelo (efeito neutro de 1,00x) e serve de cenário-base '
+                f'        no simulador por representar a ocorrência mais típica do cotidiano.'
+                f'      </div>'
+                f'    </div>'
+                f'  </div>'
+                f'  <div class="meth-note">'
+                f'    <strong>Nota técnica:</strong> alterar a categoria de referência não muda a qualidade do modelo '
+                f'    (ROC-AUC, PR-AUC) nem a gravidade esperada (%) no simulador - muda apenas o ponto zero (1,0x) da régua de comparação.'
+                f'  </div>'
+                f'  <div class="meth-subtitle">3. Selo de Auditoria do Modelo Atual</div>'
+                f'  <div class="meth-strip">'
+                f'    <div class="meth-stat">'
+                f'      <div class="meth-stat-label">Base Consolidada</div>'
+                f'      <div class="meth-stat-value">{fmt_int(n_obs_logit)}</div>'
+                f'      <div class="meth-stat-sub">acidentes válidos</div>'
+                f'    </div>'
+                f'    <div class="meth-stat">'
+                f'      <div class="meth-stat-label">ROC-AUC</div>'
+                f'      <div class="meth-stat-value">{fmt_dec(roc_logit, 3)}</div>'
+                f'      <div class="meth-stat-sub">capacidade discriminatória</div>'
+                f'    </div>'
+                f'    <div class="meth-stat">'
+                f'      <div class="meth-stat-label">PR-AUC</div>'
+                f'      <div class="meth-stat-value">{fmt_dec(pr_logit, 3)}</div>'
+                f'      <div class="meth-stat-sub">{pr_sub}</div>'
+                f'    </div>'
+                f'    <div class="meth-stat">'
+                f'      <div class="meth-stat-label">Pseudo-R²</div>'
+                f'      <div class="meth-stat-value">{fmt_dec(r2_logit, 3)}</div>'
+                f'      <div class="meth-stat-sub">McFadden</div>'
+                f'    </div>'
+                f'    <div class="meth-stat">'
+                f'      <div class="meth-stat-label">Última Atualização</div>'
+                f'      <div class="meth-stat-value">{att_logit}</div>'
+                f'      <div class="meth-stat-sub">pipeline automatizado</div>'
+                f'    </div>'
+                f'  </div>'
+                f'</div>',
+                unsafe_allow_html=True,
             )
 
-        with st.expander("Monitoramento do modelo ao longo das atualizações (Histórico do Pipeline)"):
+        with st.expander("Monitoramento do Modelo - Histórico de Execuções do Pipeline", expanded=False):
             if df_logit_hist.empty:
-                st.info("Histórico de execuções ainda não registrado em `gold.historico_metricas_logit`.")
+                st.info("Histórico de execuções ainda não registrado em gold.historico_metricas_logit.")
             elif len(df_logit_hist) == 1:
                 st.caption(
                     "1 execução registrada até o momento. Os gráficos de tendência serão exibidos "
@@ -1576,7 +2071,7 @@ with tab_fatores:
                     for col_or, nome_or, cor_or in [
                         ("or_atropelamento", "Atropelamento", COLORS["danger"]),
                         ("or_moto", "Motocicleta", COLORS["amber"]),
-                        ("or_noite", "Noite (19h–23h)", COLORS["ink"]),
+                        ("or_noite", "Noite (19h-23h)", COLORS["ink"]),
                     ]:
                         if col_or in df_logit_hist.columns:
                             fig_sent.add_trace(
@@ -1593,9 +2088,15 @@ with tab_fatores:
                     show_chart(fig_sent)
 
 # ------------------------------------------------------------------------------
-# ABA 3 — CORREDORES PRIORITÁRIOS
+# ABA 3 - CORREDORES PRIORITÁRIOS
 # ------------------------------------------------------------------------------
 with tab_corredores:
+    scope_bar(
+        "Histórico Consolidado Completo",
+        "Ranking Empirical Bayes e mapeamento de vias calculados sobre toda a série consolidada (não alterados pelo filtro de anos).",
+        kind="fixed",
+    )
+
     tem_eb = not df_eb.empty
 
     with st.container(border=True):
@@ -1641,7 +2142,7 @@ with tab_corredores:
                 top1["via_label"],
                 pill=f"{fmt_dec(top1['fator_media'], 1)}x a média",
                 pill_class="pill-red",
-                sub=f"{fmt_int(top1['k_graves_fatais'])} graves em {fmt_int(top1['n_sinistros'])}",
+                sub=f"{fmt_int(top1['k_graves_fatais'])} graves/fatais em {fmt_int(top1['n_sinistros'])}",
                 accent="amber",
                 text_value=True,
             )
@@ -1649,7 +2150,7 @@ with tab_corredores:
             kpi_box(
                 "Média de Referência da Cidade",
                 f"{fmt_dec(media_cidade, 2)}%",
-                pill=f"{dt_ini_eb} – {dt_fim_eb}",
+                pill=f"{dt_ini_eb} - {dt_fim_eb}",
                 pill_class="pill-blue",
                 sub="base consolidada (sem 60d)",
                 accent="primary",
@@ -1717,7 +2218,7 @@ with tab_corredores:
                             "<b>%{customdata[0]}</b><br>"
                             "Risco estimado: <b>%{x:.1f}%</b><br>"
                             "Risco mínimo confirmado: <b>%{customdata[1]:.1f}%</b><br>"
-                            "Graves/Fatais: %{customdata[2]:.0f} de %{customdata[3]:.0f}<br>"
+                            "Graves/Fatais: %{customdata[2]:.0f} de %{customdata[3]:.0f} acidentes<br>"
                             "Óbitos registrados: %{customdata[4]:.0f}<br>"
                             "Evidência histórica: %{customdata[5]}"
                             "<extra></extra>"
@@ -1841,7 +2342,7 @@ with tab_corredores:
                     "ranking_conservador": "#",
                     "via_label": "Logradouro",
                     "prioridade": "Prioridade",
-                    "n_sinistros": "Sinistros",
+                    "n_sinistros": "Acidentes",
                     "k_graves_fatais": "Graves/Fatais",
                     "total_mortes": "Óbitos",
                     "risco_estimado_pct": "Risco Estimado (%)",
@@ -1857,7 +2358,7 @@ with tab_corredores:
                     df_view,
                     column_config={
                         "#": st.column_config.NumberColumn(format="%d", width="small"),
-                        "Sinistros": st.column_config.NumberColumn(format="%d"),
+                        "Acidentes": st.column_config.NumberColumn(format="%d"),
                         "Graves/Fatais": st.column_config.NumberColumn(format="%d"),
                         "Óbitos": st.column_config.NumberColumn(format="%d"),
                         "Risco Estimado (%)": st.column_config.ProgressColumn(
@@ -1870,16 +2371,95 @@ with tab_corredores:
                     },
                 )
 
+        # ---------- Seção Metodológica Unificada (Empirical Bayes) ----------
         st.markdown("<div style='height: 0.4rem;'></div>", unsafe_allow_html=True)
-        with st.expander("Como o índice de prioridade e a evidência histórica são calculados?"):
+        with st.expander("Seção Metodológica - Índice Empirical Bayes e Evidência Histórica", expanded=False):
             st.markdown(
-                f"- **Ajuste de risco (Empirical Bayes / Beta-Binomial):** para evitar que vias com 1 ou 2 ocorrências "
-                f"distorçam o ranking (`1/1 = 100%`), todas as **{fmt_int(n_total_vias)} vias consolidadas** "
-                f"({dt_ini_eb} a {dt_fim_eb}) são ponderadas contra a média de Porto Alegre ({fmt_dec(media_cidade, 2)}%).\n"
-                f"- **Risco mínimo confirmado:** limite inferior do intervalo de credibilidade de 95% (97,5% de confiança de que o risco real da via supera esse piso). É esse valor que ordena o ranking.\n"
-                f"- **Prioridade Alta:** vias cujo risco mínimo confirmado supera a média da cidade.\n"
-                f"- **Evidência Histórica:** indica o volume de sinistros que sustenta a estimativa da via — "
-                f"**Alta** (dados próprios com peso ≥ 75%), **Média** (40% a 74%) ou **Inicial** (< 40%)."
+                f'<div class="meth-wrap">'
+                f'  <div class="meth-lead">'
+                f'    O ranking de corredores utiliza modelagem hierárquica <strong>Empirical Bayes (Beta-Binomial)</strong> '
+                f'    para separar vias com severidade estruturalmente alta de distorções causadas por amostras pequenas '
+                f'    (como uma rua com apenas 1 acidente grave em 1 ocorrência total).'
+                f'  </div>'
+                f'  <div class="meth-subtitle first">1. Como o índice e a classificação funcionam</div>'
+                f'  <div class="meth-grid">'
+                f'    <div class="meth-card">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Ajuste Empirical Bayes (Shrinkage)</span>'
+                f'        <span class="meth-tag">Estabilização</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        Para evitar que taxas brutas extremas (como <span class="meth-pill">1/1 = 100%</span>) dominem o topo, '
+                f'        a taxa de cada via é ponderada entre seus dados próprios e a média geral de Porto Alegre '
+                f'        (<span class="meth-pill">{fmt_dec(media_cidade, 2)}%</span>). Quanto mais acidentes a via acumula, '
+                f'        maior o peso de sua própria taxa.'
+                f'      </div>'
+                f'    </div>'
+                f'    <div class="meth-card accent-danger">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Risco mínimo confirmado (Ordenação)</span>'
+                f'        <span class="meth-tag red">Critério</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        Corresponde ao limite inferior do intervalo de credibilidade de 95% (97,5% de confiança de que o risco '
+                f'        real da via supera esse piso). Ordenar pelo piso garante que o topo combine gravidade elevada e volume '
+                f'        suficiente de evidências.'
+                f'      </div>'
+                f'    </div>'
+                f'    <div class="meth-card accent-amber">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Faixas de Prioridade</span>'
+                f'        <span class="meth-tag amber">Decisão</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        <span class="meth-pill">Prioridade Alta</span> marca vias cujo risco mínimo confirmado supera a '
+                f'        média da cidade. <span class="meth-pill">Monitoramento</span> indica vias compatíveis com a média '
+                f'        ou ainda com amostra em consolidação, e <span class="meth-pill">Baixa Severidade</span> fica abaixo.'
+                f'      </div>'
+                f'    </div>'
+                f'    <div class="meth-card accent-slate">'
+                f'      <div class="meth-card-head">'
+                f'        <span class="meth-card-title">Evidência Histórica</span>'
+                f'        <span class="meth-tag slate">Volume</span>'
+                f'      </div>'
+                f'      <div class="meth-card-desc">'
+                f'        Traduz o peso dos dados próprios da via na estimativa final: '
+                f'        <span class="meth-pill">Alta</span> (peso ≥ 75%), '
+                f'        <span class="meth-pill">Média</span> (40% a 74%) ou '
+                f'        <span class="meth-pill">Inicial</span> (&lt; 40%, fortemente ancorada na média da cidade).'
+                f'      </div>'
+                f'    </div>'
+                f'  </div>'
+                f'  <div class="meth-note">'
+                f'    <strong>Nota prática:</strong> use <em>Prioridade por Risco Real</em> para identificar vias onde a '
+                f'    chance de gravidade por ocorrência é comprovadamente alta, e <em>Prioridade por Volume de Graves</em> '
+                f'    para mapear grandes arteriais que concentram o maior número absoluto de vítimas.'
+                f'  </div>'
+                f'  <div class="meth-subtitle">2. Parâmetros da Base Consolidada Atual</div>'
+                f'  <div class="meth-strip">'
+                f'    <div class="meth-stat">'
+                f'      <div class="meth-stat-label">Vias Avaliadas</div>'
+                f'      <div class="meth-stat-value">{fmt_int(n_total_vias)}</div>'
+                f'      <div class="meth-stat-sub">logradouros consolidados</div>'
+                f'    </div>'
+                f'    <div class="meth-stat">'
+                f'      <div class="meth-stat-label">Prioridade Alta</div>'
+                f'      <div class="meth-stat-value">{fmt_int(n_alta)}</div>'
+                f'      <div class="meth-stat-sub">risco confirmado &gt; média</div>'
+                f'    </div>'
+                f'    <div class="meth-stat">'
+                f'      <div class="meth-stat-label">Média da Cidade (Prior)</div>'
+                f'      <div class="meth-stat-value">{fmt_dec(media_cidade, 2)}%</div>'
+                f'      <div class="meth-stat-sub">taxa base de graves/fatais</div>'
+                f'    </div>'
+                f'    <div class="meth-stat">'
+                f'      <div class="meth-stat-label">Janela Consolidada</div>'
+                f'      <div class="meth-stat-value">{dt_ini_eb} - {dt_fim_eb}</div>'
+                f'      <div class="meth-stat-sub">exclui últimos 60 dias</div>'
+                f'    </div>'
+                f'  </div>'
+                f'</div>',
+                unsafe_allow_html=True,
             )
 
     else:
@@ -1964,181 +2544,230 @@ with tab_corredores:
         callout(
             f"<strong>Foco em escala:</strong> <strong>{top_v['via_label']}</strong> lidera em número absoluto de "
             f"ocorrências graves/fatais ({fmt_int(top_v['graves_fatais'])} em {fmt_int(top_v['total_acidentes'])} "
-            f"sinistros e {fmt_int(top_v['total_mortes'])} óbitos). Grandes arteriais concentram o maior número total "
+            f"acidentes e {fmt_int(top_v['total_mortes'])} óbitos). Grandes arteriais concentram o maior número total "
             f"de vítimas mesmo quando a taxa percentual é moderada."
         )
 
 # ------------------------------------------------------------------------------
-# ABA 4 — HORÁRIOS DE AÇÃO
+# ABA 4 - HORÁRIOS DE AÇÃO
 # ------------------------------------------------------------------------------
 with tab_horarios:
-    diurno = df_hora[~df_hora["is_noturno"]]
-    noturno = df_hora[df_hora["is_noturno"]]
-
-    vol_diurno = int(diurno["total_acidentes"].sum())
-    vol_noturno = int(noturno["total_acidentes"].sum())
-    taxa_diurna = 100.0 * safe_div(diurno["graves_fatais"].sum(), vol_diurno)
-    taxa_noturna = 100.0 * safe_div(noturno["graves_fatais"].sum(), vol_noturno)
-    fator_noturno = safe_div(taxa_noturna, taxa_diurna)
-
-    k1, k2, k3 = st.columns(3)
-    with k1:
-        kpi_box(
-            "Gravidade Diurna",
-            f"{fmt_dec(taxa_diurna, 2)}%",
-            pill=f"{fmt_int(vol_diurno)} sinistros",
-            pill_class="pill-blue",
-            sub="maior volume, menor severidade",
-            accent="primary",
+    if hora_tem_ano:
+        scope_bar(
+            f"Recorte Ativo: {periodo_str}",
+            "Atualizado dinamicamente pelo filtro de anos na barra lateral (base consolidada, sem últimos 60 dias).",
+            kind="dynamic",
         )
-    with k2:
-        kpi_box(
-            "Gravidade Noturna",
-            f"{fmt_dec(taxa_noturna, 2)}%",
-            pill=f"{taxa_noturna - taxa_diurna:+.2f} p.p.".replace(".", ","),
-            pill_class="pill-red",
-            sub=f"{fmt_int(vol_noturno)} sinistros no período",
-            accent="danger",
+        df_hora_f = df_hora[(df_hora["ano"] >= ano_ini) & (df_hora["ano"] <= ano_fim)].copy()
+        n_anos_hora = max(1, ano_fim - ano_ini + 1)
+    else:
+        scope_bar(
+            "Histórico Consolidado Completo",
+            "Reprocesse gold.risco_horario com a coluna ano para ativar o recorte dinâmico por período nesta aba.",
+            kind="warn",
         )
-    with k3:
-        kpi_box(
-            "Risco Relativo Noturno",
-            f"{fmt_dec(fator_noturno, 2)}x",
-            pill="Foco de blitz",
-            pill_class="pill-amber",
-            sub="chance maior à noite vs. dia",
-            accent="amber",
+        df_hora_f = df_hora.copy()
+        n_anos_hora = len(anos)
+
+    if df_hora_f.empty:
+        st.warning(f"Sem registros consolidados de horários para o período {periodo_str}.")
+    else:
+        df_hora_agg = (
+            df_hora_f.groupby(["num_dia", "dia_semana", "hora_int", "is_noturno"], as_index=False)
+            .agg(
+                total_acidentes=("total_acidentes", "sum"),
+                graves_fatais=("graves_fatais", "sum"),
+            )
+            .sort_values(["num_dia", "hora_int"])
         )
+        df_hora_agg["pct_grave_fatal"] = (
+            100.0
+            * df_hora_agg["graves_fatais"]
+            / df_hora_agg["total_acidentes"].where(df_hora_agg["total_acidentes"] > 0)
+        ).round(2)
 
-    MIN_N = 30
-    horas_noturnas = set(df_hora.loc[df_hora["is_noturno"], "hora_int"].astype(int))
-    por_hora = (
-        df_hora.groupby("hora_int", as_index=False)
-        .agg(total=("total_acidentes", "sum"), graves=("graves_fatais", "sum"))
-        .sort_values("hora_int")
-    )
-    por_hora["hora_int"] = por_hora["hora_int"].astype(int)
-    por_hora["taxa"] = 100.0 * por_hora["graves"] / por_hora["total"].where(por_hora["total"] > 0)
-    por_hora["noturno"] = por_hora["hora_int"].isin(horas_noturnas)
-    por_hora_ok = por_hora[por_hora["total"] >= MIN_N].dropna(subset=["taxa"])
+        diurno = df_hora_agg[~df_hora_agg["is_noturno"]]
+        noturno = df_hora_agg[df_hora_agg["is_noturno"]]
 
-    with st.container(border=True):
-        card_head(
-            "Perfil por hora do dia",
-            "Barras escuras = período noturno • Linha vermelha = % de sinistros graves ou fatais",
+        vol_diurno = int(diurno["total_acidentes"].sum())
+        vol_noturno = int(noturno["total_acidentes"].sum())
+        taxa_diurna = 100.0 * safe_div(diurno["graves_fatais"].sum(), vol_diurno)
+        taxa_noturna = 100.0 * safe_div(noturno["graves_fatais"].sum(), vol_noturno)
+        fator_noturno = safe_div(taxa_noturna, taxa_diurna)
+
+        k1, k2, k3 = st.columns(3)
+        with k1:
+            kpi_box(
+                "Gravidade Diurna",
+                f"{fmt_dec(taxa_diurna, 2)}%",
+                pill=f"{fmt_int(vol_diurno)} acidentes",
+                pill_class="pill-blue",
+                sub="maior volume, menor severidade",
+                accent="primary",
+            )
+        with k2:
+            kpi_box(
+                "Gravidade Noturna",
+                f"{fmt_dec(taxa_noturna, 2)}%",
+                pill=f"{taxa_noturna - taxa_diurna:+.2f} p.p.".replace(".", ","),
+                pill_class="pill-red",
+                sub=f"{fmt_int(vol_noturno)} acidentes no período",
+                accent="danger",
+            )
+        with k3:
+            kpi_box(
+                "Risco Relativo Noturno",
+                f"{fmt_dec(fator_noturno, 2)}x",
+                pill="Foco de blitz",
+                pill_class="pill-amber",
+                sub="chance maior à noite vs. dia",
+                accent="amber",
+            )
+
+        MIN_N = 30 if n_anos_hora >= 3 else (15 if n_anos_hora == 2 else 10)
+        horas_noturnas = set(df_hora_agg.loc[df_hora_agg["is_noturno"], "hora_int"].astype(int))
+        por_hora = (
+            df_hora_agg.groupby("hora_int", as_index=False)
+            .agg(total=("total_acidentes", "sum"), graves=("graves_fatais", "sum"))
+            .sort_values("hora_int")
         )
-        fig_perfil = make_subplots(specs=[[{"secondary_y": True}]])
-        fig_perfil.add_trace(
-            go.Bar(
-                x=por_hora["hora_int"],
-                y=por_hora["total"],
-                name="Sinistros",
-                marker_color=np.where(por_hora["noturno"], COLORS["ink"], COLORS["primary_soft"]),
-                hovertemplate="%{x}h • %{y:,.0f} sinistros<extra></extra>",
-            ),
-            secondary_y=False,
-        )
-        fig_perfil.add_trace(
-            go.Scatter(
-                x=por_hora["hora_int"],
-                y=por_hora["taxa"].where(por_hora["total"] >= MIN_N),
-                name="% graves/fatais",
-                mode="lines+markers",
-                line=dict(color=COLORS["danger"], width=2.6),
-                marker=dict(size=6, color=COLORS["danger"]),
-                connectgaps=False,
-                hovertemplate="%{x}h • %{y:.2f}% graves/fatais<extra></extra>",
-            ),
-            secondary_y=True,
-        )
-        style_fig(fig_perfil, height=280, legend_top=True)
-        fig_perfil.update_layout(hovermode="x unified", bargap=0.22)
-        fig_perfil.update_xaxes(dtick=2, ticksuffix="h")
-        fig_perfil.update_yaxes(secondary_y=False, rangemode="tozero")
-        fig_perfil.update_yaxes(secondary_y=True, ticksuffix="%", showgrid=False, rangemode="tozero")
-        show_chart(fig_perfil)
+        por_hora["hora_int"] = por_hora["hora_int"].astype(int)
+        por_hora["taxa"] = 100.0 * por_hora["graves"] / por_hora["total"].where(por_hora["total"] > 0)
+        por_hora["noturno"] = por_hora["hora_int"].isin(horas_noturnas)
+        por_hora_ok = por_hora[por_hora["total"] >= MIN_N].dropna(subset=["taxa"])
 
-    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
-
-    ordem_dias = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sab", "Dom"]
-    piv_vol = df_hora.pivot(index="dia_semana", columns="hora_int", values="total_acidentes").reindex(ordem_dias)
-    piv_grav = df_hora.pivot(index="dia_semana", columns="hora_int", values="pct_grave_fatal").reindex(ordem_dias)
-    piv_grav_mask = piv_grav.where(piv_vol >= MIN_N)
-
-    col_h1, col_h2 = st.columns(2)
-
-    with col_h1:
         with st.container(border=True):
-            card_head("Onde está o volume", "Sinistros acumulados por dia da semana e hora")
-            fig_vol = px.imshow(
-                piv_vol,
-                color_continuous_scale=SCALE_BLUE,
-                zmin=0,
-                labels=dict(x="", y="", color=""),
-                aspect="auto",
+            card_head(
+                "Perfil por hora do dia",
+                "Barras escuras = período noturno • Linha vermelha = % de acidentes graves ou fatais",
             )
-            fig_vol.update_traces(
-                xgap=2,
-                ygap=2,
-                hovertemplate="%{y} às %{x}h<br>%{z:,.0f} sinistros<extra></extra>",
+            fig_perfil = make_subplots(specs=[[{"secondary_y": True}]])
+            fig_perfil.add_trace(
+                go.Bar(
+                    x=por_hora["hora_int"],
+                    y=por_hora["total"],
+                    name="Acidentes",
+                    marker_color=np.where(por_hora["noturno"], COLORS["ink"], COLORS["primary_soft"]),
+                    hovertemplate="%{x}h • %{y:,.0f} acidentes<extra></extra>",
+                ),
+                secondary_y=False,
             )
-            style_fig(fig_vol, height=300, margin=dict(l=8, r=8, t=8, b=24))
-            fig_vol.update_xaxes(dtick=2, ticksuffix="h")
-            fig_vol.update_yaxes(showgrid=False)
-            fig_vol.update_layout(coloraxis_colorbar=dict(thickness=10, len=0.88, title=""))
-            show_chart(fig_vol)
+            fig_perfil.add_trace(
+                go.Scatter(
+                    x=por_hora["hora_int"],
+                    y=por_hora["taxa"].where(por_hora["total"] >= MIN_N),
+                    name="% graves/fatais",
+                    mode="lines+markers",
+                    line=dict(color=COLORS["danger"], width=2.6),
+                    marker=dict(size=6, color=COLORS["danger"]),
+                    connectgaps=False,
+                    hovertemplate="%{x}h • %{y:.2f}% graves/fatais<extra></extra>",
+                ),
+                secondary_y=True,
+            )
+            style_fig(fig_perfil, height=280, legend_top=True)
+            fig_perfil.update_layout(hovermode="x unified", bargap=0.22)
+            fig_perfil.update_xaxes(dtick=2, ticksuffix="h")
+            fig_perfil.update_yaxes(secondary_y=False, rangemode="tozero")
+            fig_perfil.update_yaxes(secondary_y=True, ticksuffix="%", showgrid=False, rangemode="tozero")
+            show_chart(fig_perfil)
 
-    with col_h2:
-        with st.container(border=True):
-            card_head("Onde está a gravidade", f"% graves/fatais • células com menos de {MIN_N} casos ocultas")
-            fig_grav = px.imshow(
-                piv_grav_mask,
-                color_continuous_scale=SCALE_RED,
-                zmin=0,
-                labels=dict(x="", y="", color=""),
-                aspect="auto",
-            )
-            fig_grav.update_traces(
-                xgap=2,
-                ygap=2,
-                hovertemplate="%{y} às %{x}h<br>%{z:.2f}% graves/fatais<extra></extra>",
-            )
-            style_fig(fig_grav, height=300, margin=dict(l=8, r=8, t=8, b=24))
-            fig_grav.update_xaxes(dtick=2, ticksuffix="h")
-            fig_grav.update_yaxes(showgrid=False)
-            fig_grav.update_layout(coloraxis_colorbar=dict(thickness=10, len=0.88, ticksuffix="%", title=""))
-            show_chart(fig_grav)
+        st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
 
-    if not por_hora.empty and not por_hora_ok.empty:
-        h_vol = por_hora.loc[por_hora["total"].idxmax()]
-        h_risco = por_hora_ok.loc[por_hora_ok["taxa"].idxmax()]
-        risco_noturno = bool(h_risco["noturno"])
-        coincide = int(h_vol["hora_int"]) == int(h_risco["hora_int"])
+        ordem_dias = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sab", "Dom"]
+        piv_vol = df_hora_agg.pivot(index="dia_semana", columns="hora_int", values="total_acidentes").reindex(ordem_dias)
+        piv_grav = df_hora_agg.pivot(index="dia_semana", columns="hora_int", values="pct_grave_fatal").reindex(ordem_dias)
+        piv_grav_mask = piv_grav.where(piv_vol >= MIN_N)
 
-        if coincide:
-            acao = "Volume e severidade coincidem no mesmo horário, permitindo uma única janela de atuação."
-        elif risco_noturno:
-            acao = (
-                "Gestão de fluidez deve concentrar-se no horário comercial; fiscalização de velocidade e blitz "
-                "precisam priorizar o período noturno."
+        col_h1, col_h2 = st.columns(2)
+
+        with col_h1:
+            with st.container(border=True):
+                card_head("Onde está o volume", "Acidentes acumulados por dia da semana e hora")
+                fig_vol = px.imshow(
+                    piv_vol,
+                    color_continuous_scale=SCALE_BLUE,
+                    zmin=0,
+                    labels=dict(x="", y="", color=""),
+                    aspect="auto",
+                )
+                fig_vol.update_traces(
+                    xgap=2,
+                    ygap=2,
+                    hovertemplate="%{y} às %{x}h<br>%{z:,.0f} acidentes<extra></extra>",
+                )
+                style_fig(fig_vol, height=300, margin=dict(l=8, r=8, t=8, b=24))
+                fig_vol.update_xaxes(dtick=2, ticksuffix="h")
+                fig_vol.update_yaxes(showgrid=False)
+                fig_vol.update_layout(coloraxis_colorbar=dict(thickness=10, len=0.88, title=""))
+                show_chart(fig_vol)
+
+        with col_h2:
+            with st.container(border=True):
+                card_head("Onde está a gravidade", f"% graves/fatais • células com menos de {MIN_N} casos ocultas")
+                fig_grav = px.imshow(
+                    piv_grav_mask,
+                    color_continuous_scale=SCALE_RED,
+                    zmin=0,
+                    labels=dict(x="", y="", color=""),
+                    aspect="auto",
+                )
+                fig_grav.update_traces(
+                    xgap=2,
+                    ygap=2,
+                    hovertemplate="%{y} às %{x}h<br>%{z:.2f}% graves/fatais<extra></extra>",
+                )
+                style_fig(fig_grav, height=300, margin=dict(l=8, r=8, t=8, b=24))
+                fig_grav.update_xaxes(dtick=2, ticksuffix="h")
+                fig_grav.update_yaxes(showgrid=False)
+                fig_grav.update_layout(coloraxis_colorbar=dict(thickness=10, len=0.88, ticksuffix="%", title=""))
+                show_chart(fig_grav)
+
+        if not por_hora.empty and not por_hora_ok.empty:
+            h_vol = por_hora.loc[por_hora["total"].idxmax()]
+            h_risco = por_hora_ok.loc[por_hora_ok["taxa"].idxmax()]
+            risco_noturno = bool(h_risco["noturno"])
+            coincide = int(h_vol["hora_int"]) == int(h_risco["hora_int"])
+
+            if coincide:
+                acao = "Volume e severidade coincidem no mesmo horário, permitindo uma única janela de atuação."
+            elif risco_noturno:
+                acao = (
+                    "Gestão de fluidez deve concentrar-se no horário comercial; fiscalização de velocidade e blitz "
+                    "precisam priorizar o período noturno."
+                )
+            else:
+                acao = "A hora mais grave não é noturna, exigindo cobertura também nessa janela."
+
+            callout(
+                f"<strong>Direcionamento de escala:</strong> o pico de volume ocorre às "
+                f"<strong>{int(h_vol['hora_int']):02d}h</strong> ({fmt_int(h_vol['total'])} acidentes), enquanto o pico "
+                f"de severidade acontece às <strong>{int(h_risco['hora_int']):02d}h</strong> "
+                f"({fmt_dec(h_risco['taxa'], 2)}% graves/fatais). {acao}",
+                alert=risco_noturno and not coincide,
             )
-        else:
-            acao = "A hora mais grave não é noturna, exigindo cobertura também nessa janela."
-
-        callout(
-            f"<strong>Direcionamento de escala:</strong> o pico de volume ocorre às "
-            f"<strong>{int(h_vol['hora_int']):02d}h</strong> ({fmt_int(h_vol['total'])} sinistros), enquanto o pico "
-            f"de severidade acontece às <strong>{int(h_risco['hora_int']):02d}h</strong> "
-            f"({fmt_dec(h_risco['taxa'], 2)}% graves/fatais). {acao}",
-            alert=risco_noturno and not coincide,
-        )
 
 # ------------------------------------------------------------------------------
-# ABA 5 — PERFIL DAS VÍTIMAS
+# ABA 5 - PERFIL DAS VÍTIMAS
 # ------------------------------------------------------------------------------
 with tab_vitimas:
+    if vit_tem_ano:
+        scope_bar(
+            f"Recorte Ativo: {periodo_str}",
+            "Atualizado dinamicamente pelo filtro de anos na barra lateral (base consolidada, sem últimos 60 dias).",
+            kind="dynamic",
+        )
+        df_vit_periodo = df_vit[(df_vit["ano"] >= ano_ini) & (df_vit["ano"] <= ano_fim)].copy()
+    else:
+        scope_bar(
+            "Histórico Consolidado Completo",
+            "Reprocesse gold.perfil_vitimas com a coluna ano para ativar o recorte dinâmico por período nesta aba.",
+            kind="warn",
+        )
+        df_vit_periodo = df_vit.copy()
+
     with st.container(border=True):
-        papeis_validos = sorted(df_vit["papel_vitima"].dropna().unique())
+        papeis_validos = [str(p) for p in sorted(df_vit["papel_vitima"].dropna().unique())]
         papeis_sel = st.multiselect(
             "Filtrar por papel da vítima no trânsito",
             options=papeis_validos,
@@ -2147,13 +2776,13 @@ with tab_vitimas:
 
     st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
 
-    df_vit_f = df_vit[
-        (df_vit["papel_vitima"].isin(papeis_sel))
-        & (df_vit["sexo"].isin(["Masculino", "Feminino"]))
+    df_vit_f = df_vit_periodo[
+        (df_vit_periodo["papel_vitima"].isin(papeis_sel))
+        & (df_vit_periodo["sexo"].isin(["Masculino", "Feminino"]))
     ].copy()
 
     if df_vit_f.empty:
-        st.info("Selecione ao menos um papel de vítima para visualizar os dados.")
+        st.info("Selecione ao menos um papel de vítima ou ajuste o período na barra lateral para visualizar os dados.")
     else:
         ordem_faixas = ["0 A 10", "11 A 17", "18 A 25", "26 A 35", "36 A 45", "46 A 59", "60 +"]
         df_demo = (
@@ -2190,7 +2819,7 @@ with tab_vitimas:
 
         with col_v2:
             with st.container(border=True):
-                card_head("Vulnerabilidade por idade", "% de vítimas envolvidas em sinistros graves ou fatais")
+                card_head("Vulnerabilidade por idade", "% de vítimas envolvidas em acidentes graves ou fatais")
                 fig_grav_vit = px.bar(
                     df_demo,
                     x="faixa_etaria",

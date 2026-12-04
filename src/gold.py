@@ -17,7 +17,7 @@ def get_engine():
         raise ValueError("Variável de ambiente DATABASE_URL não encontrada.")
     if db_url.startswith("postgresql://"):
         db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
-    return create_engine(db_url)
+    return create_engine(db_url, pool_pre_ping=True)
 
 
 GOLD_QUERIES = {
@@ -52,13 +52,19 @@ GOLD_QUERIES = {
         ORDER BY 1;
     """,
 
-    # 2. Matriz Dia da Semana × Hora para o Heatmap do Dashboard
+    # 2. Matriz Ano × Dia da Semana × Hora para o Heatmap (base consolidada, sem últimos 60d)
     "risco_horario": """
         DROP TABLE IF EXISTS gold.risco_horario;
         CREATE TABLE gold.risco_horario AS
+        WITH max_dt AS (
+            SELECT MAX(data)::date AS data_max
+            FROM silver.acidentes
+            WHERE data IS NOT NULL
+        )
         SELECT
-            EXTRACT(DOW FROM data)::int AS num_dia,
-            CASE EXTRACT(DOW FROM data)::int
+            EXTRACT(YEAR FROM a.data)::int AS ano,
+            EXTRACT(DOW FROM a.data)::int AS num_dia,
+            CASE EXTRACT(DOW FROM a.data)::int
                 WHEN 0 THEN 'Dom'
                 WHEN 1 THEN 'Seg'
                 WHEN 2 THEN 'Ter'
@@ -67,25 +73,27 @@ GOLD_QUERIES = {
                 WHEN 5 THEN 'Sex'
                 WHEN 6 THEN 'Sab'
             END AS dia_semana,
-            SPLIT_PART(hora::text, ':', 1)::int AS hora_int,
+            SPLIT_PART(a.hora::text, ':', 1)::int AS hora_int,
             (
-                SPLIT_PART(hora::text, ':', 1)::int >= 19
-                OR SPLIT_PART(hora::text, ':', 1)::int <= 5
+                SPLIT_PART(a.hora::text, ':', 1)::int >= 19
+                OR SPLIT_PART(a.hora::text, ':', 1)::int <= 5
             ) AS is_noturno,
             COUNT(*) AS total_acidentes,
-            SUM(CASE WHEN feridos_graves > 0 OR fatais > 0 THEN 1 ELSE 0 END) AS graves_fatais,
+            SUM(CASE WHEN a.feridos_graves > 0 OR a.fatais > 0 THEN 1 ELSE 0 END) AS graves_fatais,
             ROUND(
-                100.0 * AVG(CASE WHEN feridos_graves > 0 OR fatais > 0 THEN 1 ELSE 0 END),
+                100.0 * AVG(CASE WHEN a.feridos_graves > 0 OR a.fatais > 0 THEN 1 ELSE 0 END),
                 2
             ) AS pct_grave_fatal,
-            COALESCE(SUM(fatais), 0)::int AS total_mortes,
+            COALESCE(SUM(a.fatais), 0)::int AS total_mortes,
             NOW() AS atualizado_em
-        FROM silver.acidentes
-        WHERE data IS NOT NULL
-          AND hora IS NOT NULL
-          AND hora::text ~ '^[0-9]{2}:'
-        GROUP BY 1, 2, 3, 4
-        ORDER BY 1, 3;
+        FROM silver.acidentes a
+        CROSS JOIN max_dt m
+        WHERE a.data IS NOT NULL
+          AND a.data::date <= (m.data_max - INTERVAL '60 days')::date
+          AND a.hora IS NOT NULL
+          AND a.hora::text ~ '^[0-9]{2}:'
+        GROUP BY 1, 2, 3, 4, 5
+        ORDER BY 1, 2, 4;
     """,
 
     # 3. Ranking de vias críticas (com centroide geográfico para mapa)
@@ -111,11 +119,17 @@ GOLD_QUERIES = {
         ORDER BY graves_fatais DESC;
     """,
 
-    # 4. Perfil demográfico das vítimas (JOIN pré-agregado)
+    # 4. Perfil demográfico das vítimas por ano (JOIN pré-agregado, sem últimos 60d)
     "perfil_vitimas": """
         DROP TABLE IF EXISTS gold.perfil_vitimas;
         CREATE TABLE gold.perfil_vitimas AS
+        WITH max_dt AS (
+            SELECT MAX(data)::date AS data_max
+            FROM silver.acidentes
+            WHERE data IS NOT NULL
+        )
         SELECT
+            EXTRACT(YEAR FROM a.data)::int AS ano,
             v.faixa_etaria,
             v.sexo,
             v.papel_vitima,
@@ -131,12 +145,16 @@ GOLD_QUERIES = {
         FROM silver.vitimas v
         INNER JOIN silver.acidentes a
             ON v.id_acidente = a.id_acidente
-        WHERE v.faixa_etaria IS NOT NULL
+        CROSS JOIN max_dt m
+        WHERE a.data IS NOT NULL
+          AND a.data::date <= (m.data_max - INTERVAL '60 days')::date
+          AND v.faixa_etaria IS NOT NULL
           AND v.faixa_etaria <> 'Não informado'
-        GROUP BY 1, 2, 3, 4;
+        GROUP BY 1, 2, 3, 4, 5
+        ORDER BY 1, 2, 3, 4;
     """,
 
-    # 5. ABT (Analytical Base Table) para Machine Learning — 100% livre de data leakage
+    # 5. ABT (Analytical Base Table) para modelagem - 100% livre de data leakage
     "abt_acidentes": """
         DROP TABLE IF EXISTS gold.abt_acidentes;
         CREATE TABLE gold.abt_acidentes AS
