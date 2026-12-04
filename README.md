@@ -12,6 +12,8 @@ Plataforma analítica automatizada e painel executivo interativo sobre os sinist
 
 O projeto transforma mais de **87 mil ocorrências oficiais** em inteligência prática para tomada de decisão em mobilidade urbana, fiscalização e engenharia de tráfego, estruturada em cinco perguntas de gestão: **O quê** está acontecendo, **Por quê** certos acidentes são fatais, **Onde** estão os corredores críticos, **Quando** concentrar operações e **Quem** são as vítimas mais vulneráveis.
 
+> **Aplicação ao vivo:** [**Acessar o Painel Executivo de Segurança Viária (Streamlit)**]([https://seu-app.streamlit.app](https://eptc-poa-dashboard.streamlit.app/))
+
 ---
 
 ## Principais Descobertas e Impacto para Gestão Pública
