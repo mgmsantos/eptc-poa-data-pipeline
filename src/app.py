@@ -831,7 +831,7 @@ st.markdown(
     f"""
     <div class="pbi-header">
         <div>
-            <h1>Monitoramento de Sinistros de Trânsito — Porto Alegre (RS)</h1>
+            <h1>Monitoramento de Sinistros de Trânsito - Porto Alegre (RS)</h1>
             <p>Painel Executivo de Segurança Viária • Base Oficial EPTC ({ano_ini}–{ano_fim})</p>
         </div>
         <div class="pbi-badge">Atualizado em {ultima_att}</div>
