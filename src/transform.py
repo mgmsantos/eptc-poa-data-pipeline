@@ -1,6 +1,13 @@
+import logging
+import os
+from pathlib import Path
 import unicodedata
+
 import pandas as pd
+
 from src.config import BRONZE_DIR, SILVER_DIR
+
+logger = logging.getLogger(__name__)
 
 # =============================================================================
 # DICIONÁRIOS DE PADRONIZAÇÃO (ALINHADOS AOS DICIONÁRIOS OFICIAIS DA EPTC)
@@ -35,6 +42,62 @@ COLUNAS_VITIMAS_RENAME = {
     "fx_et": "faixa_etaria",
     "tipo_veic": "tipo_veiculo",
 }
+
+# Colunas exigidas na saída da Silver para evitar quebras silenciosas na Gold
+COLUNAS_OBRIGATORIAS_ACIDENTES = {
+    "id_acidente",
+    "data",
+    "hora",
+    "tipo_acidente",
+    "regiao",
+    "logradouro_1",
+    "possui_vitima",
+    "feridos_graves",
+    "mortes",
+    "mortes_posteriores",
+    "fatais",
+    "carro_passeio",
+    "moto",
+    "bicicleta",
+    "patinete",
+    "onibus_urbano",
+    "caminhao",
+}
+
+COLUNAS_OBRIGATORIAS_VITIMAS = {
+    "id_vitima",
+    "id_acidente",
+    "faixa_etaria",
+    "sexo",
+    "papel_vitima",
+    "tipo_veiculo",
+}
+
+COLUNAS_NUMERICAS_ACIDENTES = [
+    "feridos",
+    "feridos_graves",
+    "mortes",
+    "mortes_posteriores",
+    "fatais",
+    "carro_passeio",
+    "moto",
+    "bicicleta",
+    "patinete",
+    "onibus_urbano",
+    "onibus_metropolitano",
+    "onibus_interurbano",
+    "caminhao",
+    "taxi",
+    "lotacao",
+    "outro_veiculo",
+]
+
+MIN_LINHAS_ACIDENTES = 10_000
+MIN_LINHAS_VITIMAS = 10_000
+MAX_PCT_NULOS_CRITICOS = 0.05
+TAXA_GRAVE_FATAL_MIN = 0.01
+TAXA_GRAVE_FATAL_MAX = 0.30
+MIN_MATCH_JOIN_VITIMAS = 0.95
 
 DIAS_SEMANA_PT = {
     0: "Segunda-feira",
@@ -74,6 +137,49 @@ LON_MIN, LON_MAX = -51.35, -50.95
 # =============================================================================
 # FUNÇÕES AUXILIARES INTERNAS
 # =============================================================================
+def _ler_csv_seguro(caminho: Path) -> pd.DataFrame:
+    """Lê CSV com fallback de encoding (UTF-8 -> Latin-1) sem corromper acentos."""
+    for enc in ("utf-8-sig", "latin-1"):
+        try:
+            df = pd.read_csv(caminho, sep=";", low_memory=False, encoding=enc)
+            if enc != "utf-8-sig":
+                logger.warning(f"Arquivo {caminho.name} lido com fallback de encoding: {enc}")
+            return df
+        except UnicodeDecodeError:
+            continue
+    raise ValueError(f"Não foi possível decodificar o CSV: {caminho}")
+
+
+def _parse_data_segura(serie: pd.Series, estrito: bool = True) -> pd.Series:
+    """
+    Faz parse explícito de datas (YYYY-MM-DD ou DD/MM/YYYY) evitando inversão
+    silenciosa de dia e mês pelo Pandas.
+    """
+    s = serie.astype("string").str.strip()
+    s_data = s.str.slice(0, 10)
+    amostra = s_data.dropna()
+    amostra = amostra[amostra != ""]
+
+    if amostra.empty:
+        return pd.to_datetime(s_data, errors="coerce")
+
+    taxa_iso = float(amostra.str.match(r"^\d{4}-\d{2}-\d{2}$").mean())
+    taxa_br = float(amostra.str.match(r"^\d{2}/\d{2}/\d{4}$").mean())
+
+    if taxa_iso >= 0.90:
+        return pd.to_datetime(s_data, format="%Y-%m-%d", errors="coerce")
+    if taxa_br >= 0.90:
+        return pd.to_datetime(s_data, format="%d/%m/%Y", errors="coerce")
+
+    if estrito:
+        raise ValueError(
+            f"Formato de data inesperado ou misto (ISO: {taxa_iso:.1%}, BR: {taxa_br:.1%}). "
+            f"Exemplos: {amostra.head(3).tolist()}"
+        )
+
+    return pd.to_datetime(s_data, errors="coerce", dayfirst=True)
+
+
 def _converter_para_int64(serie: pd.Series) -> pd.Series:
     return pd.to_numeric(
         serie.astype("string").str.replace(",", ".", regex=False).str.strip(),
@@ -137,12 +243,12 @@ def _padronizar_base_comum(df: pd.DataFrame) -> pd.DataFrame:
             )
             df.loc[mask_dup_log, "logradouro_2"] = pd.NA
 
-    # Conversão de datas e proteção contra datas futuras (> data_extracao)
+    # Conversão explícita de datas e proteção contra datas futuras (> data_extracao)
     if "data_extracao" in df.columns:
-        df["data_extracao"] = pd.to_datetime(df["data_extracao"], errors="coerce")
+        df["data_extracao"] = _parse_data_segura(df["data_extracao"], estrito=False)
 
     if "data" in df.columns:
-        df["data"] = pd.to_datetime(df["data"], errors="coerce")
+        df["data"] = _parse_data_segura(df["data"], estrito=True)
         if "data_extracao" in df.columns:
             mask_futura = df["data"] > df["data_extracao"].dt.normalize()
             df.loc[mask_futura, "data"] = pd.NaT
@@ -180,23 +286,103 @@ def _padronizar_base_comum(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _validar_qualidade(df: pd.DataFrame, nome_base: str, coluna_pk: str) -> None:
+def _validar_qualidade(
+    df: pd.DataFrame,
+    nome_base: str,
+    coluna_pk: str,
+    min_linhas: int = 10_000,
+    colunas_obrigatorias: set[str] | None = None,
+    max_pct_nulos: float = MAX_PCT_NULOS_CRITICOS,
+) -> None:
     if df.empty:
         raise ValueError(f"[{nome_base}] DataFrame vazio após transformação.")
 
-    if "id_acidente" not in df.columns:
-        raise ValueError(f"[{nome_base}] Coluna obrigatória 'id_acidente' ausente.")
-
-    pct_nulos_id = df["id_acidente"].isna().mean()
-    if pct_nulos_id > 0.05:
+    if len(df) < min_linhas:
         raise ValueError(
-            f"[{nome_base}] Excesso de nulos em 'id_acidente': {pct_nulos_id:.2%}"
+            f"[{nome_base}] Volume abaixo do esperado: {len(df):,} linhas "
+            f"(mínimo: {min_linhas:,})."
         )
 
-    if coluna_pk in df.columns and df[coluna_pk].duplicated().any():
-        qtd_dup = int(df[coluna_pk].duplicated().sum())
+    if colunas_obrigatorias:
+        faltantes = colunas_obrigatorias - set(df.columns)
+        if faltantes:
+            raise ValueError(
+                f"[{nome_base}] Colunas obrigatórias ausentes: {sorted(faltantes)}"
+            )
+
+    for col_id in {coluna_pk, "id_acidente"}:
+        if col_id not in df.columns:
+            raise ValueError(f"[{nome_base}] Coluna obrigatória '{col_id}' ausente.")
+        pct_nulos = float(df[col_id].isna().mean())
+        if pct_nulos > max_pct_nulos:
+            raise ValueError(
+                f"[{nome_base}] Excesso de nulos em '{col_id}': {pct_nulos:.2%} "
+                f"(limite: {max_pct_nulos:.2%})."
+            )
+
+    if "data" in df.columns:
+        pct_nulos_data = float(df["data"].isna().mean())
+        if pct_nulos_data > max_pct_nulos:
+            raise ValueError(
+                f"[{nome_base}] Excesso de nulos em 'data': {pct_nulos_data:.2%} "
+                f"(limite: {max_pct_nulos:.2%})."
+            )
+
+    if df[coluna_pk].dropna().duplicated().any():
+        qtd_dup = int(df[coluna_pk].dropna().duplicated().sum())
         raise ValueError(
             f"[{nome_base}] Encontradas {qtd_dup} chaves duplicadas em '{coluna_pk}'."
+        )
+
+
+def _validar_metricas_acidentes(
+    df: pd.DataFrame,
+    max_pct_nulos: float = MAX_PCT_NULOS_CRITICOS,
+) -> None:
+    """Bloqueia corrupção silenciosa nas colunas de severidade (zeradas ou não numéricas)."""
+    for col in ("feridos_graves", "fatais"):
+        pct_nulos = float(df[col].isna().mean())
+        if pct_nulos > max_pct_nulos:
+            raise ValueError(
+                f"[acidentes] Excesso de nulos em '{col}': {pct_nulos:.2%} "
+                f"(limite: {max_pct_nulos:.2%}). Possível mudança de formato na origem."
+            )
+
+        soma = int(df[col].fillna(0).sum())
+        if soma <= 0:
+            raise ValueError(
+                f"[acidentes] Soma de '{col}' é zero. Possível corrupção silenciosa dos dados."
+            )
+
+    graves_ou_fatais = (df["feridos_graves"].fillna(0) > 0) | (df["fatais"].fillna(0) > 0)
+    taxa_grave_fatal = float(graves_ou_fatais.mean())
+    if not (TAXA_GRAVE_FATAL_MIN <= taxa_grave_fatal <= TAXA_GRAVE_FATAL_MAX):
+        raise ValueError(
+            f"[acidentes] Taxa de graves/fatais fora da faixa plausível: "
+            f"{taxa_grave_fatal:.2%} (esperado: {TAXA_GRAVE_FATAL_MIN:.0%} a {TAXA_GRAVE_FATAL_MAX:.0%})."
+        )
+
+
+def _validar_integridade_referencial(
+    df_acidentes: pd.DataFrame,
+    df_vitimas: pd.DataFrame,
+    min_match: float = MIN_MATCH_JOIN_VITIMAS,
+) -> None:
+    """Garante que o JOIN vitimas -> acidentes na Gold não perca registros silenciosamente."""
+    ids_acidentes = set(df_acidentes["id_acidente"].dropna().unique())
+    ids_vitimas = df_vitimas["id_acidente"].dropna()
+
+    if ids_vitimas.empty:
+        raise ValueError("[integridade] Nenhum 'id_acidente' válido encontrado em vítimas.")
+
+    taxa_match = float(ids_vitimas.isin(ids_acidentes).mean())
+    logger.info(f"Integridade referencial (vitimas -> acidentes): {taxa_match:.2%}")
+
+    if taxa_match < min_match:
+        raise ValueError(
+            f"[integridade] Apenas {taxa_match:.2%} dos 'id_acidente' de vítimas existem "
+            f"em acidentes (mínimo exigido: {min_match:.0%}). "
+            f"Possível dessincronização entre os CSVs da EPTC."
         )
 
 
@@ -206,14 +392,15 @@ def _validar_qualidade(df: pd.DataFrame, nome_base: str, coluna_pk: str) -> None
 def limpar_base_acidentes(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
 
-    # 1. Padronizar nomes das colunas primeiro
     df.columns = df.columns.str.strip().str.lower()
     df = df.rename(columns=COLUNAS_ACIDENTES_RENAME)
 
-    # 2. Regras comuns (logradouros, datas, hora, dia_semana, ID, predial, coordenadas, consórcio)
     df = _padronizar_base_comum(df)
 
-    # 3. Flags binárias para booleano
+    for col_num in COLUNAS_NUMERICAS_ACIDENTES:
+        if col_num in df.columns:
+            df[col_num] = _converter_para_int64(df[col_num])
+
     for col_flag in ["queda_arroio", "possui_vitima"]:
         if col_flag in df.columns:
             df[col_flag] = (
@@ -222,30 +409,32 @@ def limpar_base_acidentes(df: pd.DataFrame) -> pd.DataFrame:
                 .astype("boolean")
             )
 
-    # 4. Padronização de categorias textuais
     for col_cat in ["tipo_acidente", "regiao", "turno"]:
         if col_cat in df.columns:
             df[col_cat] = _padronizar_categoria(df[col_cat], capitalizar=True)
 
-    # 5. Reordenar colocando id_acidente na primeira posição
     colunas = ["id_acidente"] + [c for c in df.columns if c != "id_acidente"]
     df = df[colunas]
 
-    _validar_qualidade(df, nome_base="acidentes", coluna_pk="id_acidente")
+    _validar_qualidade(
+        df,
+        nome_base="acidentes",
+        coluna_pk="id_acidente",
+        min_linhas=MIN_LINHAS_ACIDENTES,
+        colunas_obrigatorias=COLUNAS_OBRIGATORIAS_ACIDENTES,
+    )
+    _validar_metricas_acidentes(df)
     return df
 
 
 def limpar_base_vitimas(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
 
-    # 1. Padronizar nomes das colunas primeiro
     df.columns = df.columns.str.strip().str.lower()
     df = df.rename(columns=COLUNAS_VITIMAS_RENAME)
 
-    # 2. Regras comuns (logradouros, datas, hora, dia_semana, ID, predial, coordenadas, consórcio)
     df = _padronizar_base_comum(df)
 
-    # 3. Tipagem específica e limpeza de idades impossíveis (< 0 ou > 120)
     if "id_vitima" in df.columns:
         df["id_vitima"] = _converter_para_int64(df["id_vitima"])
 
@@ -254,7 +443,6 @@ def limpar_base_vitimas(df: pd.DataFrame) -> pd.DataFrame:
         mask_idade_invalida = (df["idade"] < 0) | (df["idade"] > 120)
         df.loc[mask_idade_invalida, "idade"] = pd.NA
 
-    # 4. Padronização de categorias textuais
     for col_cat in ["sexo", "papel_vitima", "regiao", "tipo_acidente", "periodo_dia"]:
         if col_cat in df.columns:
             df[col_cat] = _padronizar_categoria(df[col_cat], capitalizar=True)
@@ -262,7 +450,6 @@ def limpar_base_vitimas(df: pd.DataFrame) -> pd.DataFrame:
     if "faixa_etaria" in df.columns:
         df["faixa_etaria"] = _padronizar_categoria(df["faixa_etaria"], capitalizar=False)
 
-    # 5. Regra de negócio para tipo_veiculo (pedestre não está em veículo)
     if "tipo_veiculo" in df.columns:
         s_veic = df["tipo_veiculo"].astype("string").str.strip()
         mask_vazio = s_veic.isna() | s_veic.str.lower().isin(VALORES_NAO_INFORMADOS)
@@ -275,40 +462,58 @@ def limpar_base_vitimas(df: pd.DataFrame) -> pd.DataFrame:
 
         df["tipo_veiculo"] = s_veic.mask(mask_vazio, "Não informado")
 
-    # 6. Reordenar colocando id_vitima e id_acidente no início
     inicio = [c for c in ["id_vitima", "id_acidente"] if c in df.columns]
     df = df[inicio + [c for c in df.columns if c not in inicio]]
 
-    _validar_qualidade(df, nome_base="vitimas", coluna_pk="id_vitima")
+    _validar_qualidade(
+        df,
+        nome_base="vitimas",
+        coluna_pk="id_vitima",
+        min_linhas=MIN_LINHAS_VITIMAS,
+        colunas_obrigatorias=COLUNAS_OBRIGATORIAS_VITIMAS,
+    )
     return df
 
 
 # =============================================================================
-# EXECUTOR DA CAMADA SILVER
+# EXECUTOR DA CAMADA SILVER (ESCRITA ATÔMICA EM LOTE)
 # =============================================================================
 def executar_transformacao() -> None:
     SILVER_DIR.mkdir(parents=True, exist_ok=True)
 
-    print("Transformando base de acidentes...")
-    df_acidentes_raw = pd.read_csv(
-        BRONZE_DIR / "cat_acidentes.csv", sep=";", low_memory=False
-    )
+    logger.info("Transformando e validando base de acidentes...")
+    df_acidentes_raw = _ler_csv_seguro(BRONZE_DIR / "cat_acidentes.csv")
     df_acidentes_silver = limpar_base_acidentes(df_acidentes_raw)
-    df_acidentes_silver.to_parquet(
-        SILVER_DIR / "acidentes_silver.parquet", index=False
-    )
-    print(f"Acidentes Silver salvo: {len(df_acidentes_silver)} linhas.")
 
-    print("Transformando base de vítimas...")
-    df_vitimas_raw = pd.read_csv(
-        BRONZE_DIR / "cat_vitimas.csv", sep=";", low_memory=False
-    )
+    logger.info("Transformando e validando base de vítimas...")
+    df_vitimas_raw = _ler_csv_seguro(BRONZE_DIR / "cat_vitimas.csv")
     df_vitimas_silver = limpar_base_vitimas(df_vitimas_raw)
-    df_vitimas_silver.to_parquet(
-        SILVER_DIR / "vitimas_silver.parquet", index=False
-    )
-    print(f"Vítimas Silver salvo: {len(df_vitimas_silver)} linhas.")
+
+    # Validação cruzada entre as duas tabelas antes de gravar
+    _validar_integridade_referencial(df_acidentes_silver, df_vitimas_silver)
+
+    dest_acidentes = SILVER_DIR / "acidentes_silver.parquet"
+    dest_vitimas = SILVER_DIR / "vitimas_silver.parquet"
+    tmp_acidentes = dest_acidentes.with_suffix(".tmp.parquet")
+    tmp_vitimas = dest_vitimas.with_suffix(".tmp.parquet")
+
+    try:
+        df_acidentes_silver.to_parquet(tmp_acidentes, index=False)
+        df_vitimas_silver.to_parquet(tmp_vitimas, index=False)
+        os.replace(tmp_acidentes, dest_acidentes)
+        os.replace(tmp_vitimas, dest_vitimas)
+    except Exception:
+        tmp_acidentes.unlink(missing_ok=True)
+        tmp_vitimas.unlink(missing_ok=True)
+        raise
+
+    logger.info(f"Acidentes Silver salvo: {len(df_acidentes_silver):,} linhas.")
+    logger.info(f"Vítimas Silver salvo: {len(df_vitimas_silver):,} linhas.")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+    )
     executar_transformacao()

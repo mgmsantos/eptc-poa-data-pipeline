@@ -1,23 +1,21 @@
-import os
 import logging
-from dotenv import load_dotenv
+
 from sqlalchemy import create_engine, text
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(message)s",
-)
+from src.config import DATABASE_URL
+
 logger = logging.getLogger(__name__)
 
 
 def get_engine():
-    load_dotenv()
-    db_url = os.getenv("DATABASE_URL")
-    if not db_url:
+    if not DATABASE_URL:
         raise ValueError("Variável de ambiente DATABASE_URL não encontrada.")
-    if db_url.startswith("postgresql://"):
-        db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
-    return create_engine(db_url, pool_pre_ping=True)
+    url = DATABASE_URL
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return create_engine(url, pool_pre_ping=True, pool_recycle=300)
 
 
 GOLD_QUERIES = {
@@ -220,7 +218,6 @@ def build_gold():
             logger.info(f"Recriando gold.{nome_tabela}...")
             conn.execute(text(sql))
 
-        # Conferência de volumetria dentro da mesma conexão
         for nome_tabela in GOLD_QUERIES:
             count = conn.execute(
                 text(f"SELECT COUNT(*) FROM gold.{nome_tabela};")
@@ -231,4 +228,8 @@ def build_gold():
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+    )
     build_gold()

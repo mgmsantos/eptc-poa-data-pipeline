@@ -1,17 +1,18 @@
 import logging
-import os
 from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
 import statsmodels.formula.api as smf
-from dotenv import load_dotenv
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sqlalchemy import Engine, create_engine, text
+
+from src.config import DATABASE_URL
 
 logger = logging.getLogger(__name__)
 
 # Parâmetros de segurança do Quality Gate
+MIN_OBS_CATEGORIA = 30
 MIN_GRAVES_TIPO = 1
 MIN_GRAVES_REGIAO = 1
 MIN_GRAVES_ANO = 10
@@ -21,13 +22,14 @@ MAX_IC_SUP = 100.0
 
 
 def _get_engine() -> Engine:
-    load_dotenv()
-    db_url = os.getenv("DATABASE_URL")
-    if not db_url:
+    if not DATABASE_URL:
         raise ValueError("Variável de ambiente DATABASE_URL não encontrada.")
-    if db_url.startswith("postgresql://"):
-        db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
-    return create_engine(db_url, pool_pre_ping=True)
+    url = DATABASE_URL
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return create_engine(url, pool_pre_ping=True, pool_recycle=300)
 
 
 def _parse_variavel(
@@ -47,11 +49,11 @@ def _parse_variavel(
     if "faixa_horaria_19h" in termo:
         cat = termo.split("[T.")[-1].rstrip("]")
         horas = {
-            "Madrugada": "00h–05h",
-            "Manhã": "06h–11h",
-            "Noite": "19h–23h",
+            "Madrugada": "00h-05h",
+            "Manhã": "06h-11h",
+            "Noite": "19h-23h",
         }.get(cat, "")
-        return ("Temporal", f"Turno: {cat} {horas} (vs. Tarde/Pico 12h–18h)")
+        return ("Temporal", f"Turno: {cat} {horas} (vs. Tarde/Pico 12h-18h)")
     if "tipo_acidente" in termo:
         cat = termo.split("[T.")[-1].rstrip("]")
         return ("Tipo de Sinistro", f"Tipo: {cat} (vs. {ref_tipo})")
@@ -62,6 +64,64 @@ def _parse_variavel(
         cat = termo.split("[T.")[-1].rstrip("]")
         return ("Controle Anual", f"Ano: {cat} (vs. {ref_ano})")
     return ("Outros", termo)
+
+
+def _preparar_categorica(
+    df: pd.DataFrame,
+    coluna: str,
+    ref_preferida: str,
+    min_obs: int,
+    min_graves: int,
+) -> pd.DataFrame:
+    """Agrupa categorias raras/instáveis em 'Outros' e remove separação perfeita no MLE."""
+    df = df.copy()
+    stats = df.groupby(coluna)["target_grave_fatal"].agg(total="size", graves="sum")
+    stats["nao_graves"] = stats["total"] - stats["graves"]
+
+    instaveis = set(
+        stats[
+            (stats["total"] < min_obs)
+            | (stats["graves"] < min_graves)
+            | (stats["nao_graves"] < 1)
+        ].index
+    ) - {ref_preferida, "Outros"}
+
+    if instaveis:
+        logger.info(
+            "Agrupando categorias raras/instáveis em '%s' para 'Outros': %s",
+            coluna,
+            sorted(instaveis),
+        )
+        df[coluna] = df[coluna].where(~df[coluna].isin(instaveis), "Outros")
+
+    # Checagem final: se 'Outros' ou outra categoria residual ainda tiver separação completa, remove
+    stats_pos = df.groupby(coluna)["target_grave_fatal"].agg(total="size", graves="sum")
+    stats_pos["nao_graves"] = stats_pos["total"] - stats_pos["graves"]
+    invalidas = stats_pos[
+        (stats_pos["graves"] < min_graves) | (stats_pos["nao_graves"] < 1)
+    ].index.tolist()
+
+    if invalidas:
+        logger.warning(
+            "Removendo categorias em '%s' sem variância de desfecho após agrupamento: %s",
+            coluna,
+            invalidas,
+        )
+        df = df[~df[coluna].isin(invalidas)].copy()
+
+    return df
+
+
+def _modal_valido_para_modelo(
+    df: pd.DataFrame, col: str, min_ocorrencias: int
+) -> bool:
+    """Garante volume mínimo e presença dos dois desfechos (0 e 1) na flag modal."""
+    ativos = df[df[col] == 1]
+    if len(ativos) < min_ocorrencias:
+        return False
+    graves = int(ativos["target_grave_fatal"].sum())
+    nao_graves = len(ativos) - graves
+    return graves >= 1 and nao_graves >= 1
 
 
 def _validar_quality_gate(
@@ -100,6 +160,56 @@ def _extrair_or_por_fator(df_export: pd.DataFrame, trecho: str) -> float | None:
     return round(float(match.iloc[0]["odds_ratio"]), 4)
 
 
+def _valores_iguais(a, b) -> bool:
+    a_na = a is None or pd.isna(a)
+    b_na = b is None or pd.isna(b)
+    if a_na and b_na:
+        return True
+    if a_na or b_na:
+        return False
+    return float(a) == float(b)
+
+
+def _metricas_iguais_ao_ultimo_historico(conn, df_hist: pd.DataFrame) -> bool:
+    """Evita linhas duplicadas em gold.historico_metricas_logit em reexecuções iguais."""
+    existe = conn.execute(
+        text("SELECT to_regclass('gold.historico_metricas_logit');")
+    ).scalar()
+    if existe is None:
+        return False
+
+    ultimo = conn.execute(
+        text(
+            """
+            SELECT
+                n_observacoes,
+                roc_auc,
+                pr_auc,
+                or_atropelamento,
+                or_moto,
+                or_noite
+            FROM gold.historico_metricas_logit
+            ORDER BY executado_em DESC
+            LIMIT 1;
+            """
+        )
+    ).mappings().fetchone()
+
+    if not ultimo:
+        return False
+
+    atual = df_hist.iloc[0]
+    campos = (
+        "n_observacoes",
+        "roc_auc",
+        "pr_auc",
+        "or_atropelamento",
+        "or_moto",
+        "or_noite",
+    )
+    return all(_valores_iguais(ultimo[c], atual[c]) for c in campos)
+
+
 def executar_fatores_risco_logit(
     engine: Engine | None = None,
     janela_anos: int | None = None,
@@ -110,7 +220,8 @@ def executar_fatores_risco_logit(
     Args:
         engine: Engine SQLAlchemy compartilhada (opcional).
         janela_anos: Se informado (ex.: 5), limita a leitura aos últimos N anos consolidados.
-        registrar_historico: Se True, faz append de 1 linha em gold.historico_metricas_logit.
+        registrar_historico: Se True, faz append de 1 linha em gold.historico_metricas_logit
+            quando houver alteração nas métricas em relação à execução anterior.
     """
     engine_local = engine is None
     if engine is None:
@@ -149,24 +260,30 @@ def executar_fatores_risco_logit(
         df["hora_int"] = df["hora_int"].astype(int)
         df["ano"] = df["ano"].astype(int)
 
-        # Trava 1: Proteção contra separação completa no MLE em categóricas e virada de ano
-        graves_por_tipo = df.groupby("tipo_acidente")["target_grave_fatal"].sum()
-        tipos_invalidos = graves_por_tipo[graves_por_tipo < MIN_GRAVES_TIPO].index.tolist()
-        if tipos_invalidos:
-            logger.info("Removendo tipos com <%s grave(s): %s", MIN_GRAVES_TIPO, tipos_invalidos)
-            df = df[~df["tipo_acidente"].isin(tipos_invalidos)].copy()
+        # Trava 1: Proteção contra separação completa e categorias raras no MLE
+        df = _preparar_categorica(
+            df,
+            coluna="tipo_acidente",
+            ref_preferida="Colisão",
+            min_obs=MIN_OBS_CATEGORIA,
+            min_graves=MIN_GRAVES_TIPO,
+        )
+        df = _preparar_categorica(
+            df,
+            coluna="regiao",
+            ref_preferida="Centro",
+            min_obs=MIN_OBS_CATEGORIA,
+            min_graves=MIN_GRAVES_REGIAO,
+        )
 
-        graves_por_regiao = df.groupby("regiao")["target_grave_fatal"].sum()
-        regioes_invalidas = graves_por_regiao[graves_por_regiao < MIN_GRAVES_REGIAO].index.tolist()
-        if regioes_invalidas:
-            logger.info("Removendo regiões com <%s grave(s): %s", MIN_GRAVES_REGIAO, regioes_invalidas)
-            df = df[~df["regiao"].isin(regioes_invalidas)].copy()
-
-        graves_por_ano = df.groupby("ano")["target_grave_fatal"].sum()
-        anos_invalidos = graves_por_ano[graves_por_ano < MIN_GRAVES_ANO].index.tolist()
+        stats_ano = df.groupby("ano")["target_grave_fatal"].agg(total="size", graves="sum")
+        stats_ano["nao_graves"] = stats_ano["total"] - stats_ano["graves"]
+        anos_invalidos = stats_ano[
+            (stats_ano["graves"] < MIN_GRAVES_ANO) | (stats_ano["nao_graves"] < 1)
+        ].index.tolist()
         if anos_invalidos:
             logger.info(
-                "Removendo anos recém-iniciados com <%s graves: %s",
+                "Removendo anos recém-iniciados com <%s graves ou sem variância: %s",
                 MIN_GRAVES_ANO,
                 anos_invalidos,
             )
@@ -183,14 +300,33 @@ def executar_fatores_risco_logit(
         ).astype(str)
 
         ref_turno = "Tarde_Pico"
-        ref_tipo = "Colisão" if "Colisão" in df["tipo_acidente"].unique() else df["tipo_acidente"].mode()[0]
-        ref_regiao = "Centro" if "Centro" in df["regiao"].unique() else df["regiao"].mode()[0]
+        ref_tipo = (
+            "Colisão"
+            if "Colisão" in df["tipo_acidente"].unique()
+            else str(df["tipo_acidente"].mode()[0])
+        )
+        ref_regiao = (
+            "Centro"
+            if "Centro" in df["regiao"].unique()
+            else str(df["regiao"].mode()[0])
+        )
         ref_ano = int(df["ano"].min())
         ano_max = int(df["ano"].max())
 
-        termos_modais = ["tem_moto", "tem_bicicleta", "tem_carro", "tem_onibus", "tem_caminhao"]
-        if int(df["tem_patinete"].sum()) >= MIN_OCORRENCIAS_PATINETE:
-            termos_modais.append("tem_patinete")
+        candidatos_modais = [
+            ("tem_moto", MIN_OBS_CATEGORIA),
+            ("tem_bicicleta", MIN_OBS_CATEGORIA),
+            ("tem_carro", MIN_OBS_CATEGORIA),
+            ("tem_onibus", MIN_OBS_CATEGORIA),
+            ("tem_caminhao", MIN_OBS_CATEGORIA),
+            ("tem_patinete", MIN_OCORRENCIAS_PATINETE),
+        ]
+        termos_modais = [
+            col for col, min_occ in candidatos_modais
+            if _modal_valido_para_modelo(df, col, min_occ)
+        ]
+        if not termos_modais:
+            raise RuntimeError("Nenhuma variável modal válida para ajuste da Regressão Logística.")
 
         termo_ano = (
             f" + C(ano, Treatment(reference={ref_ano}))"
@@ -276,13 +412,18 @@ def executar_fatores_risco_logit(
                     "or_moto": _extrair_or_por_fator(df_export, "tem_moto"),
                     "or_noite": _extrair_or_por_fator(df_export, "[T.Noite]"),
                 }])
-                df_hist.to_sql(
-                    name="historico_metricas_logit",
-                    con=conn,
-                    schema="gold",
-                    if_exists="append",
-                    index=False,
-                )
+                if _metricas_iguais_ao_ultimo_historico(conn, df_hist):
+                    logger.info(
+                        "Métricas idênticas ao último registro em gold.historico_metricas_logit; append ignorado."
+                    )
+                else:
+                    df_hist.to_sql(
+                        name="historico_metricas_logit",
+                        con=conn,
+                        schema="gold",
+                        if_exists="append",
+                        index=False,
+                    )
 
             qtd = conn.execute(text("SELECT COUNT(*) FROM gold.fatores_risco_logit;")).scalar()
 

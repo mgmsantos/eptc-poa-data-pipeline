@@ -955,7 +955,9 @@ def get_engine():
     if not db_url:
         st.error("Variável DATABASE_URL não encontrada no .env ou em st.secrets.")
         st.stop()
-    if db_url.startswith("postgresql://"):
+    if db_url.startswith("postgres://"):
+        db_url = db_url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif db_url.startswith("postgresql://"):
         db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
     return create_engine(
         db_url,
@@ -2034,58 +2036,58 @@ with tab_fatores:
         with st.expander("Monitoramento do Modelo - Histórico de Execuções do Pipeline", expanded=False):
             if df_logit_hist.empty:
                 st.info("Histórico de execuções ainda não registrado em gold.historico_metricas_logit.")
-            elif len(df_logit_hist) == 1:
-                st.caption(
-                    "1 execução registrada até o momento. Os gráficos de tendência serão exibidos "
-                    "automaticamente a partir da segunda atualização do pipeline."
-                )
-                show_df(df_logit_hist)
             else:
-                mh1, mh2 = st.columns(2)
-                with mh1:
-                    fig_saude = go.Figure()
-                    fig_saude.add_trace(
-                        go.Scatter(
-                            x=df_logit_hist["executado_em"],
-                            y=df_logit_hist["roc_auc"],
-                            name="ROC-AUC",
-                            mode="lines+markers",
-                            line=dict(color=COLORS["primary"], width=2.4),
-                        )
-                    )
-                    fig_saude.add_trace(
-                        go.Scatter(
-                            x=df_logit_hist["executado_em"],
-                            y=df_logit_hist["pr_auc"],
-                            name="PR-AUC",
-                            mode="lines+markers",
-                            line=dict(color=COLORS["amber"], width=2.4),
-                        )
-                    )
-                    style_fig(fig_saude, height=260, legend_top=True)
-                    fig_saude.update_yaxes(range=[0, 1])
-                    show_chart(fig_saude)
+                df_hist_tab = df_logit_hist.copy()
+                if "executado_em" in df_hist_tab.columns:
+                    dt_col = pd.to_datetime(df_hist_tab["executado_em"], errors="coerce")
+                    df_hist_tab = df_hist_tab.assign(_ord_dt=dt_col).sort_values("_ord_dt", ascending=False)
+                    dt_ord = df_hist_tab["_ord_dt"]
+                    if getattr(dt_ord.dt, "tz", None) is not None:
+                        try:
+                            dt_ord = dt_ord.dt.tz_convert("America/Sao_Paulo")
+                        except Exception:
+                            pass
+                    df_hist_tab["executado_em"] = dt_ord.dt.strftime("%d/%m/%Y %H:%M")
+                    df_hist_tab = df_hist_tab.drop(columns=["_ord_dt"])
 
-                with mh2:
-                    fig_sent = go.Figure()
-                    for col_or, nome_or, cor_or in [
-                        ("or_atropelamento", "Atropelamento", COLORS["danger"]),
-                        ("or_moto", "Motocicleta", COLORS["amber"]),
-                        ("or_noite", "Noite (19h-23h)", COLORS["ink"]),
-                    ]:
-                        if col_or in df_logit_hist.columns:
-                            fig_sent.add_trace(
-                                go.Scatter(
-                                    x=df_logit_hist["executado_em"],
-                                    y=df_logit_hist[col_or],
-                                    name=nome_or,
-                                    mode="lines+markers",
-                                    line=dict(color=cor_or, width=2.4),
-                                )
-                            )
-                    style_fig(fig_sent, height=260, legend_top=True)
-                    fig_sent.update_yaxes(ticksuffix="x", rangemode="tozero")
-                    show_chart(fig_sent)
+                if "prevalencia_alvo" in df_hist_tab.columns:
+                    prev_num = pd.to_numeric(df_hist_tab["prevalencia_alvo"], errors="coerce")
+                    if prev_num.dropna().le(1.0).all():
+                        df_hist_tab["prevalencia_alvo"] = prev_num * 100.0
+
+                mapa_colunas_hist = {
+                    "executado_em": "Executado em",
+                    "n_observacoes": "Base (N)",
+                    "prevalencia_alvo": "Taxa Grave/Fatal (%)",
+                    "roc_auc": "ROC-AUC",
+                    "pr_auc": "PR-AUC",
+                    "pseudo_r2": "Pseudo-R²",
+                    "aic": "AIC",
+                    "or_atropelamento": "OR Atropelamento",
+                    "or_moto": "OR Motocicleta",
+                    "or_noite": "OR Noite",
+                }
+                cols_presentes = [c for c in mapa_colunas_hist if c in df_hist_tab.columns]
+                df_hist_view = df_hist_tab[cols_presentes].rename(columns=mapa_colunas_hist)
+
+                qtd_exec = len(df_hist_view)
+                rotulo_exec = "execução registrada" if qtd_exec == 1 else "execuções registradas"
+                st.caption(f"{qtd_exec} {rotulo_exec} em gold.historico_metricas_logit (mais recente no topo).")
+
+                show_df(
+                    df_hist_view,
+                    column_config={
+                        "Base (N)": st.column_config.NumberColumn(format="%d"),
+                        "Taxa Grave/Fatal (%)": st.column_config.NumberColumn(format="%.2f%%"),
+                        "ROC-AUC": st.column_config.NumberColumn(format="%.4f"),
+                        "PR-AUC": st.column_config.NumberColumn(format="%.4f"),
+                        "Pseudo-R²": st.column_config.NumberColumn(format="%.4f"),
+                        "AIC": st.column_config.NumberColumn(format="%.1f"),
+                        "OR Atropelamento": st.column_config.NumberColumn(format="%.2fx"),
+                        "OR Motocicleta": st.column_config.NumberColumn(format="%.2fx"),
+                        "OR Noite": st.column_config.NumberColumn(format="%.2fx"),
+                    },
+                )
 
 # ------------------------------------------------------------------------------
 # ABA 3 - CORREDORES PRIORITÁRIOS
