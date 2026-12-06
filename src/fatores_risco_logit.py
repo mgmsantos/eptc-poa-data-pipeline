@@ -37,6 +37,7 @@ def _parse_variavel(
 ) -> tuple[str, str]:
     mapa_direto = {
         "is_fim_de_semana": ("Temporal", "Fim de Semana (vs. Dia útil)"),
+        "is_feriado": ("Temporal", "Feriado (vs. Dia comum)"),
         "tem_moto": ("Modal", "Envolve Motocicleta"),
         "tem_bicicleta": ("Modal", "Envolve Bicicleta"),
         "tem_patinete": ("Modal", "Envolve Patinete"),
@@ -239,6 +240,7 @@ def executar_fatores_risco_logit(
         ano,
         hora_int,
         is_fim_de_semana,
+        is_feriado,
         tipo_acidente,
         regiao,
         tem_carro,
@@ -328,6 +330,17 @@ def executar_fatores_risco_logit(
         if not termos_modais:
             raise RuntimeError("Nenhuma variável modal válida para ajuste da Regressão Logística.")
 
+        termo_feriado = ""
+        if "is_feriado" in df.columns and _modal_valido_para_modelo(
+            df, "is_feriado", MIN_OBS_CATEGORIA
+        ):
+            termo_feriado = " + is_feriado"
+        else:
+            logger.warning(
+                "Variável 'is_feriado' omitida do modelo (volume insuficiente ou sem variância; "
+                "verifique se silver.dim_feriados foi populada com 'python -m src.feriados')."
+            )
+
         termo_ano = (
             f" + C(ano, Treatment(reference={ref_ano}))"
             if df["ano"].nunique() > 1
@@ -336,7 +349,9 @@ def executar_fatores_risco_logit(
 
         formula = (
             f"target_grave_fatal ~ C(faixa_horaria_19h, Treatment(reference='{ref_turno}')) + "
-            "is_fim_de_semana + "
+            "is_fim_de_semana"
+            + termo_feriado
+            + " + "
             + " + ".join(termos_modais)
             + f" + C(tipo_acidente, Treatment(reference='{ref_tipo}'))"
             + f" + C(regiao, Treatment(reference='{ref_regiao}'))"

@@ -3,6 +3,7 @@ import logging
 from sqlalchemy import create_engine, text
 
 from src.config import DATABASE_URL
+from src.feriados import garantir_tabela_dim_feriados
 
 logger = logging.getLogger(__name__)
 
@@ -187,9 +188,13 @@ GOLD_QUERIES = {
                     ELSE 0
                 END AS target_grave_fatal,
                 (DATE_TRUNC('month', a.data)::date IN ('2024-05-01', '2024-06-01')) AS is_enchente_2024,
-                (a.data::date > (m.data_max - INTERVAL '60 days')::date) AS is_em_consolidacao
+                (a.data::date > (m.data_max - INTERVAL '60 days')::date) AS is_em_consolidacao,
+                (f.data IS NOT NULL)::int AS is_feriado
             FROM silver.acidentes a
             CROSS JOIN max_dt m
+            LEFT JOIN silver.dim_feriados f
+                ON a.data::date = f.data
+               AND f.is_oficial = TRUE
             WHERE a.data IS NOT NULL
         )
         SELECT
@@ -213,6 +218,7 @@ def build_gold():
 
     with engine.begin() as conn:
         conn.execute(text("CREATE SCHEMA IF NOT EXISTS gold;"))
+        garantir_tabela_dim_feriados(conn)
 
         for nome_tabela, sql in GOLD_QUERIES.items():
             logger.info(f"Recriando gold.{nome_tabela}...")
@@ -223,6 +229,17 @@ def build_gold():
                 text(f"SELECT COUNT(*) FROM gold.{nome_tabela};")
             ).scalar()
             logger.info(f"gold.{nome_tabela} pronta -> {count:,} linhas")
+
+        qtd_feriados = conn.execute(
+            text("SELECT COALESCE(SUM(is_feriado), 0) FROM gold.abt_acidentes;")
+        ).scalar()
+        if qtd_feriados == 0:
+            logger.warning(
+                "gold.abt_acidentes sem ocorrências marcadas como feriado (is_feriado=1). "
+                "Execute 'python -m src.feriados' para popular silver.dim_feriados."
+            )
+        else:
+            logger.info(f"gold.abt_acidentes -> {qtd_feriados:,} sinistros em dias de feriado.")
 
     logger.info("Camada Gold atualizada com sucesso!")
 

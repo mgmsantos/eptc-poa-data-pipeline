@@ -1723,6 +1723,7 @@ with tab_fatores:
                 df_regs = df_mod[df_mod["termo_modelo"].str.contains("regiao", na=False)]
                 df_modais = df_mod[df_mod["grupo"] == "Modal"]
                 row_fds = df_mod[df_mod["termo_modelo"] == "is_fim_de_semana"]
+                row_feriado = df_mod[df_mod["termo_modelo"] == "is_feriado"]
 
                 mapa_beta = dict(zip(df_mod["rotulo_curto"], df_mod["beta"]))
                 mapa_or = dict(zip(df_mod["rotulo_curto"], df_mod["odds_ratio"]))
@@ -1745,6 +1746,11 @@ with tab_fatores:
                     placeholder="Selecione ao menos 1 veículo",
                 )
                 sel_fds = st.toggle("Ocorrência em fim de semana", value=False)
+                sel_feriado = (
+                    st.toggle("Ocorrência em feriado", value=False)
+                    if not row_feriado.empty
+                    else False
+                )
 
                 if not sel_modais:
                     st.info("Selecione ao menos um veículo envolvido para simular o perfil de risco.")
@@ -1770,6 +1776,10 @@ with tab_fatores:
                     if sel_fds and not row_fds.empty:
                         soma_beta += float(row_fds["beta"].iloc[0])
                         componentes.append(("Dia", "Fim de semana", float(row_fds["odds_ratio"].iloc[0])))
+
+                    if sel_feriado and not row_feriado.empty:
+                        soma_beta += float(row_feriado["beta"].iloc[0])
+                        componentes.append(("Dia", "Feriado", float(row_feriado["odds_ratio"].iloc[0])))
 
                     or_combinado = float(np.exp(soma_beta - beta_ref_carro))
 
