@@ -2397,9 +2397,10 @@ with tab_fatores:
 
                     st.markdown(
                         f"<div style='font-size:0.74rem;color:{COLORS['muted']};margin-top:0.65rem;line-height:1.45;'>"
-                        f"<strong>Nota de uso:</strong> estimativa estratégica baseada nos efeitos isolados do modelo "
-                        f"estatístico (sem termos de interação). Apoia planejamento e priorização - não é um preditor "
-                        f"individual em tempo real e não contempla fatores ausentes no boletim (como velocidade e álcool)."
+                        f"<strong>Nota de uso:</strong> modelo estatístico de inferência e estratificação de risco "
+                        f"(não é Machine Learning nem um preditor individual em tempo real). Estima a gravidade média "
+                        f"histórica de cada perfil para apoiar planejamento e priorização, sem contemplar fatores "
+                        f"ausentes no boletim (como velocidade e álcool)."
                         f"</div>",
                         unsafe_allow_html=True,
                     )
@@ -2416,7 +2417,7 @@ with tab_fatores:
             )
 
         callout(
-            f"<strong>Síntese causal ({fmt_int(n_obs_logit)} acidentes consolidados):</strong> "
+            f"<strong>Síntese estatística ({fmt_int(n_obs_logit)} acidentes consolidados):</strong> "
             f"mesmo controlando simultaneamente horário, região, tipo e tendência anual, "
             f"<strong>{top_tipo['rotulo_curto'] if top_tipo is not None else 'Atropelamento'}</strong> "
             f"({fmt_dec(top_tipo['odds_ratio'], 1) if top_tipo is not None else '-'}x) e "
@@ -2449,9 +2450,10 @@ with tab_fatores:
             st.markdown(
                 f'<div class="meth-wrap">'
                 f'  <div class="meth-lead">'
-                f'    Esta aba utiliza uma <strong>Regressão Logística</strong> ajustada por Máxima Verossimilhança pura '
-                f'    (sem regularização){texto_cluster_lead} sobre todo o histórico consolidado para isolar o efeito líquido '
-                f'    de cada fator sobre a chance de um acidente resultar em <strong>vítima grave ou fatal</strong>.'
+                f'    Esta aba utiliza uma <strong>Regressão Logística clássica</strong> (estatística inferencial via '
+                f'    <code>statsmodels</code>, por Máxima Verossimilhança pura e sem regularização){texto_cluster_lead} '
+                f'    sobre todo o histórico consolidado para isolar o efeito líquido de cada fator sobre a chance de um '
+                f'    acidente resultar em <strong>vítima grave ou fatal</strong>.'
                 f'  </div>'
                 f'  <div class="meth-subtitle first">1. Como interpretar o Forest Plot e o Simulador</div>'
                 f'  <div class="meth-grid">'
@@ -2490,13 +2492,14 @@ with tab_fatores:
                 f'    </div>'
                 f'    <div class="meth-card accent-slate">'
                 f'      <div class="meth-card-head">'
-                f'        <span class="meth-card-title">Validação Out-of-Time & Escopo</span>'
-                f'        <span class="meth-tag slate">Validado</span>'
+                f'        <span class="meth-card-title">Estatística Inferencial (não ML)</span>'
+                f'        <span class="meth-tag slate">Validado OOT</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
-                f'        Validado fora do tempo (<span class="meth-pill">2021-2025 → 2026</span>; ROC-AUC 0,854, Brier 0,052, '
-                f'        Cal. Intercept -0,027), acompanhando o Gradient Boosting sem overfitting. Em produção, é reajustado '
-                f'        em 100% da base consolidada para planejamento estratégico (não triagem individual em tempo real).'
+                f'        Modelo estatístico para explicar fatores e estratificar perfis de risco — não um classificador de '
+                f'        Machine Learning para prever acidentes individuais. Auditado fora do tempo '
+                f'        (<span class="meth-pill">2021-2025 → 2026</span>; ROC-AUC 0,854, PR-AUC 0,269, Brier Skill +12,3%), '
+                f'        confirmando boa calibração das taxas médias por perfil e estabilidade frente a modelos caixa-preta.'
                 f'      </div>'
                 f'    </div>'
                 f'  </div>'
