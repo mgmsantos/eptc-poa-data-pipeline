@@ -26,4 +26,4 @@ jobs:
       - name: Executar pipeline (Bronze -> Silver -> Postgres)
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: python -m src.main
+        run: python main.py
