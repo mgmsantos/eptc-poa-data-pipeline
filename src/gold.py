@@ -33,6 +33,30 @@ GOLD_QUERIES = {
             DATE_TRUNC('month', a.data)::date AS mes,
             COUNT(*) AS total_acidentes,
             SUM(CASE WHEN a.possui_vitima = TRUE THEN 1 ELSE 0 END) AS com_vitima,
+            SUM(
+                CASE
+                    WHEN COALESCE(a.possui_vitima, FALSE) = FALSE
+                     AND COALESCE(a.feridos_graves, 0) = 0
+                     AND COALESCE(a.fatais, 0) = 0
+                    THEN 1 ELSE 0
+                END
+            ) AS danos_materiais,
+            SUM(
+                CASE
+                    WHEN a.possui_vitima = TRUE
+                     AND COALESCE(a.feridos_graves, 0) = 0
+                     AND COALESCE(a.fatais, 0) = 0
+                    THEN 1 ELSE 0
+                END
+            ) AS feridos_leves_acidentes,
+            SUM(
+                CASE
+                    WHEN COALESCE(a.feridos_graves, 0) > 0
+                     AND COALESCE(a.fatais, 0) = 0
+                    THEN 1 ELSE 0
+                END
+            ) AS graves_nao_fatais,
+            SUM(CASE WHEN COALESCE(a.fatais, 0) > 0 THEN 1 ELSE 0 END) AS acidentes_fatais,
             SUM(CASE WHEN a.feridos_graves > 0 OR a.fatais > 0 THEN 1 ELSE 0 END) AS graves_fatais,
             ROUND(
                 100.0 * AVG(CASE WHEN a.feridos_graves > 0 OR a.fatais > 0 THEN 1 ELSE 0 END),
@@ -208,6 +232,101 @@ GOLD_QUERIES = {
             (tem_moto = 1 OR tem_bicicleta = 1 OR tem_patinete = 1)::int AS tem_veiculo_vulneravel,
             NOW() AS atualizado_em
         FROM base;
+    """,
+
+    # 6. Dimensões pré-agregadas para o Raio-X Exploratório (EDA) da Visão Geral
+    "eda_dimensoes": """
+        DROP TABLE IF EXISTS gold.eda_dimensoes;
+        CREATE TABLE gold.eda_dimensoes AS
+        WITH max_dt AS (
+            SELECT DATE_TRUNC('month', MAX(data))::date AS ultimo_mes
+            FROM silver.acidentes
+            WHERE data IS NOT NULL
+        ),
+        base AS (
+            SELECT
+                EXTRACT(YEAR FROM a.data)::int AS ano,
+                EXTRACT(MONTH FROM a.data)::int AS mes_num,
+                (DATE_TRUNC('month', a.data)::date >= (m.ultimo_mes - INTERVAL '1 month')::date) AS is_em_consolidacao,
+                COALESCE(NULLIF(a.tipo_acidente, ''), 'Não informado') AS tipo_acidente,
+                COALESCE(NULLIF(a.regiao, ''), 'Não informado') AS regiao,
+                (a.possui_vitima = TRUE) AS com_vitima,
+                (COALESCE(a.feridos_graves, 0) > 0 OR COALESCE(a.fatais, 0) > 0) AS is_grave_fatal,
+                (COALESCE(a.fatais, 0) > 0) AS is_fatal,
+                COALESCE(a.fatais, 0)::int AS total_mortes,
+                (COALESCE(a.carro_passeio, 0) > 0) AS tem_carro,
+                (COALESCE(a.moto, 0) > 0) AS tem_moto,
+                (COALESCE(a.onibus_urbano, 0) > 0
+                    OR COALESCE(a.onibus_metropolitano, 0) > 0
+                    OR COALESCE(a.onibus_interurbano, 0) > 0) AS tem_onibus,
+                (COALESCE(a.caminhao, 0) > 0) AS tem_caminhao,
+                (COALESCE(a.bicicleta, 0) > 0) AS tem_bicicleta,
+                (COALESCE(a.patinete, 0) > 0) AS tem_patinete
+            FROM silver.acidentes a
+            CROSS JOIN max_dt m
+            WHERE a.data IS NOT NULL
+        ),
+        por_tipo AS (
+            SELECT
+                ano,
+                mes_num,
+                is_em_consolidacao,
+                'tipo_acidente'::text AS dimensao,
+                tipo_acidente AS categoria,
+                COUNT(*) AS total_acidentes,
+                SUM(CASE WHEN com_vitima THEN 1 ELSE 0 END) AS com_vitima,
+                SUM(CASE WHEN is_grave_fatal THEN 1 ELSE 0 END) AS graves_fatais,
+                SUM(CASE WHEN is_fatal THEN 1 ELSE 0 END) AS acidentes_fatais,
+                SUM(total_mortes)::int AS total_mortes
+            FROM base
+            GROUP BY 1, 2, 3, 4, 5
+        ),
+        por_regiao AS (
+            SELECT
+                ano,
+                mes_num,
+                is_em_consolidacao,
+                'regiao'::text AS dimensao,
+                regiao AS categoria,
+                COUNT(*) AS total_acidentes,
+                SUM(CASE WHEN com_vitima THEN 1 ELSE 0 END) AS com_vitima,
+                SUM(CASE WHEN is_grave_fatal THEN 1 ELSE 0 END) AS graves_fatais,
+                SUM(CASE WHEN is_fatal THEN 1 ELSE 0 END) AS acidentes_fatais,
+                SUM(total_mortes)::int AS total_mortes
+            FROM base
+            WHERE regiao <> 'Não informado'
+            GROUP BY 1, 2, 3, 4, 5
+        ),
+        por_modal AS (
+            SELECT
+                b.ano,
+                b.mes_num,
+                b.is_em_consolidacao,
+                'modal'::text AS dimensao,
+                v.modal AS categoria,
+                COUNT(*) AS total_acidentes,
+                SUM(CASE WHEN b.com_vitima THEN 1 ELSE 0 END) AS com_vitima,
+                SUM(CASE WHEN b.is_grave_fatal THEN 1 ELSE 0 END) AS graves_fatais,
+                SUM(CASE WHEN b.is_fatal THEN 1 ELSE 0 END) AS acidentes_fatais,
+                SUM(b.total_mortes)::int AS total_mortes
+            FROM base b
+            CROSS JOIN LATERAL (
+                VALUES
+                    ('Automóvel', b.tem_carro),
+                    ('Motocicleta', b.tem_moto),
+                    ('Ônibus', b.tem_onibus),
+                    ('Caminhão', b.tem_caminhao),
+                    ('Bicicleta', b.tem_bicicleta),
+                    ('Patinete', b.tem_patinete)
+            ) AS v(modal, presente)
+            WHERE v.presente = TRUE
+            GROUP BY 1, 2, 3, 4, 5
+        )
+        SELECT *, NOW() AS atualizado_em FROM por_tipo
+        UNION ALL
+        SELECT *, NOW() AS atualizado_em FROM por_regiao
+        UNION ALL
+        SELECT *, NOW() AS atualizado_em FROM por_modal;
     """,
 }
 

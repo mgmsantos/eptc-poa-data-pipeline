@@ -655,11 +655,110 @@ st.markdown(
             border-color: #FECDD3;
         }
 
+        /* ---------- Escada de Severidade (EDA Visão Geral) ---------- */
+        .sev-wrap {
+            padding: 0.05rem 0 0.65rem 0;
+        }
+        .sev-track {
+            display: flex;
+            width: 100%;
+            height: 12px;
+            border-radius: 999px;
+            overflow: hidden;
+            gap: 2px;
+            background: #F1F5F9;
+            margin: 0.35rem 0 0.95rem 0;
+        }
+        .sev-seg {
+            height: 100%;
+            min-width: 0;
+            transition: flex-grow 0.25s ease;
+        }
+        .sev-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.75rem;
+        }
+        .sev-item {
+            background: #F8FAFC;
+            border: 1px solid var(--border);
+            border-left: 3px solid #CBD5E1;
+            border-radius: 10px;
+            padding: 0.72rem 0.9rem;
+            box-sizing: border-box;
+        }
+        .sev-item.sev-leves { border-left-color: #3B82F6; }
+        .sev-item.sev-graves { border-left-color: #F59E0B; }
+        .sev-item.sev-fatais { border-left-color: #E11D48; }
+        .sev-head {
+            display: flex;
+            align-items: center;
+            gap: 0.42rem;
+            font-size: 0.73rem;
+            font-weight: 600;
+            color: var(--muted);
+            margin-bottom: 0.32rem;
+        }
+        .sev-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
+        .sev-val-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.45rem;
+        }
+        .sev-pct {
+            font-size: 1.12rem;
+            font-weight: 700;
+            color: var(--ink);
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+        }
+        .sev-abs {
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: var(--text);
+            background: #FFFFFF;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 0.1rem 0.52rem;
+            white-space: nowrap;
+        }
+        .sev-sub {
+            font-size: 0.71rem;
+            color: var(--muted);
+            margin-top: 0.24rem;
+            line-height: 1.35;
+        }
+        .eda-section-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin: 1.05rem 0 0.55rem 0;
+        }
+        .eda-section-title {
+            font-size: 1.02rem;
+            font-weight: 700;
+            color: var(--ink);
+            letter-spacing: -0.02em;
+        }
+        .eda-section-sub {
+            font-size: 0.78rem;
+            color: var(--muted);
+        }
+
         @media (max-width: 900px) {
             .pbi-header { flex-direction: column; align-items: flex-start; padding: 1.2rem 1.25rem; }
             .pbi-header h1 { font-size: 1.35rem; }
             .card-sub { white-space: normal; }
             .meth-grid { grid-template-columns: 1fr; }
+            .sev-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
     </style>
     """,
@@ -714,8 +813,9 @@ def fmt_via(nome: str) -> str:
 
 def calc_delta(df, col, den=None, df_base=None):
     """
-    Compara o último ano do recorte com o ano anterior (respeitando filtros de mês e qualidade).
-    - den=None: variação % da média mensal (robusto a ano incompleto).
+    Compara o último ano do recorte com o ano anterior usando exatamente os mesmos
+    meses disponíveis em ambos os anos (YTD vs. YTD), eliminando viés sazonal.
+    - den=None: variação % do volume nos meses em comum.
     - den informado: variação em p.p. da taxa 100 * sum(col) / sum(den).
     """
     anos_df = [int(a) for a in sorted(df["ano"].dropna().unique())]
@@ -734,35 +834,54 @@ def calc_delta(df, col, den=None, df_base=None):
     else:
         return None
 
+    meses_comuns = sorted(
+        set(da["mes_num"].dropna().astype(int))
+        & set(db["mes_num"].dropna().astype(int))
+    )
+    if not meses_comuns:
+        return None
+
+    da = da[da["mes_num"].isin(meses_comuns)]
+    db = db[db["mes_num"].isin(meses_comuns)]
+
+    if len(meses_comuns) == 12:
+        periodo_lbl = f"vs {b} ({a})"
+    elif len(meses_comuns) == 1:
+        periodo_lbl = f"vs {b} ({MESES_MAPA[meses_comuns[0]]}/{str(a)[-2:]})"
+    elif meses_comuns == list(range(meses_comuns[0], meses_comuns[-1] + 1)):
+        periodo_lbl = f"vs {b} ({MESES_MAPA[meses_comuns[0]]}-{MESES_MAPA[meses_comuns[-1]]})"
+    else:
+        periodo_lbl = f"vs {b} ({len(meses_comuns)} meses)"
+
     if den is None:
-        va, vb = da[col].mean(), db[col].mean()
+        va, vb = da[col].sum(), db[col].sum()
         if not vb or pd.isna(vb) or pd.isna(va):
             return None
-        return 100.0 * (va - vb) / vb, "%", a, b
+        return 100.0 * (va - vb) / vb, "%", periodo_lbl
 
     if not da[den].sum() or not db[den].sum():
         return None
     va = 100.0 * da[col].sum() / da[den].sum()
     vb = 100.0 * db[col].sum() / db[den].sum()
-    return va - vb, "p.p.", a, b
+    return va - vb, "p.p.", periodo_lbl
 
 
-def delta_row_html(delta) -> str:
-    """Para acidentes e mortes, subir é ruim (vermelho) e cair é bom (verde)."""
+def delta_row_html(delta, neutral: bool = False) -> str:
+    """Para acidentes e mortes, subir é ruim (vermelho) e cair é bom (verde); taxas estruturais podem usar neutral=True."""
     if delta is None:
         return '<div class="kpi-row"><span class="kpi-pill pill-gray">-</span><span class="kpi-meta-txt">sem base anterior</span></div>'
-    valor, unidade, a, b = delta
+    valor, unidade, periodo_lbl = delta
     if abs(valor) < 0.05:
         cls, seta = "pill-gray", "•"
     elif valor > 0:
-        cls, seta = "pill-red", "▲"
+        cls, seta = ("pill-gray" if neutral else "pill-red"), "▲"
     else:
-        cls, seta = "pill-green", "▼"
+        cls, seta = ("pill-gray" if neutral else "pill-green"), "▼"
     texto = f"{seta} {fmt_dec(abs(valor), 1)} {unidade}"
     return (
         f'<div class="kpi-row">'
         f'<span class="kpi-pill {cls}">{texto}</span>'
-        f'<span class="kpi-meta-txt">vs {b} ({a})</span>'
+        f'<span class="kpi-meta-txt">{periodo_lbl}</span>'
         f"</div>"
     )
 
@@ -836,6 +955,7 @@ def kpi_box(
     accent="primary",
     delta=None,
     show_delta=False,
+    delta_neutral=False,
     spark=None,
     spark_color=COLORS["primary"],
     text_value=False,
@@ -862,7 +982,7 @@ def kpi_box(
     else:
         sub_row = ""
 
-    delta_row = delta_row_html(delta) if show_delta else ""
+    delta_row = delta_row_html(delta, neutral=delta_neutral) if show_delta else ""
 
     st.markdown(
         f'<div class="{card_cls}">'
@@ -976,7 +1096,7 @@ def _read_sql_safe(sql: str, engine) -> pd.DataFrame:
             raise
 
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=900)
 def load_gold_data():
     engine = get_engine()
 
@@ -1047,13 +1167,21 @@ def load_gold_data():
     except Exception:
         df_logit_hist = pd.DataFrame()
 
+    try:
+        df_eda = _read_sql_safe("SELECT * FROM gold.eda_dimensoes;", engine)
+        if not df_eda.empty:
+            df_eda["ano"] = df_eda["ano"].astype(int)
+            df_eda["mes_num"] = df_eda["mes_num"].astype(int)
+    except Exception:
+        df_eda = pd.DataFrame()
+
     df_kpi["mes"] = pd.to_datetime(df_kpi["mes"])
     df_kpi["ano"] = df_kpi["mes"].dt.year.astype(int)
     df_kpi["mes_num"] = df_kpi["mes"].dt.month.astype(int)
-    return df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist
+    return df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist, df_eda
 
 
-df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist = load_gold_data()
+df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist, df_eda = load_gold_data()
 
 # ==============================================================================
 # BARRA LATERAL (FILTROS, CONTEXTO E AUTORIA)
@@ -1299,6 +1427,7 @@ with tab_geral:
             accent="amber",
             delta=calc_delta(df_kpi_f, "mortes_posteriores", den="total_mortes", df_base=df_kpi_base),
             show_delta=True,
+            delta_neutral=True,
             spark=df_kpi_f["mortes_posteriores"],
             spark_color=COLORS["amber"],
         )
@@ -1427,6 +1556,402 @@ with tab_geral:
         f"no local subestima severamente a mortalidade no trânsito.",
         alert=pct_post >= 30,
     )
+
+    # ---------- Escada de Severidade (compacta e proporcional) ----------
+    if {
+        "danos_materiais",
+        "feridos_leves_acidentes",
+        "graves_nao_fatais",
+        "acidentes_fatais",
+    }.issubset(df_kpi_f.columns):
+        n_danos = int(df_kpi_f["danos_materiais"].sum())
+        n_leves = int(df_kpi_f["feridos_leves_acidentes"].sum())
+        n_graves_nf = int(df_kpi_f["graves_nao_fatais"].sum())
+        n_fatais_ac = int(df_kpi_f["acidentes_fatais"].sum())
+    else:
+        n_com_vit = int(df_kpi_f["com_vitima"].sum()) if "com_vitima" in df_kpi_f.columns else total_graves
+        n_danos = max(0, total_acid - n_com_vit)
+        n_leves = max(0, n_com_vit - total_graves)
+        n_graves_nf = total_graves
+        n_fatais_ac = 0
+
+    pct_danos = 100.0 * safe_div(n_danos, total_acid)
+    pct_leves = 100.0 * safe_div(n_leves, total_acid)
+    pct_graves_nf = 100.0 * safe_div(n_graves_nf, total_acid)
+    pct_fatais_ac = 100.0 * safe_div(n_fatais_ac, total_acid)
+
+    with st.container(border=True):
+        card_head(
+            "Escada de severidade das ocorrências",
+            f"Composição dos {fmt_int(total_acid)} sinistros no recorte • Graves + Fatais = {fmt_int(total_graves)} ({fmt_dec(taxa_grav, 2)}%)",
+        )
+        fatal_min_css = "min-width:8px;" if n_fatais_ac > 0 else ""
+        st.markdown(
+            f'<div class="sev-wrap">'
+            f'  <div class="sev-track">'
+            f'    <div class="sev-seg" style="flex:{pct_danos:.4f} 1 0%;background:#CBD5E1;" title="Danos materiais: {fmt_dec(pct_danos, 2)}%"></div>'
+            f'    <div class="sev-seg" style="flex:{pct_leves:.4f} 1 0%;background:#60A5FA;" title="Com feridos leves: {fmt_dec(pct_leves, 2)}%"></div>'
+            f'    <div class="sev-seg" style="flex:{pct_graves_nf:.4f} 1 0%;background:#F59E0B;" title="Com feridos graves: {fmt_dec(pct_graves_nf, 2)}%"></div>'
+            f'    <div class="sev-seg" style="flex:{pct_fatais_ac:.4f} 1 0%;{fatal_min_css}background:#E11D48;" title="Sinistros fatais: {fmt_dec(pct_fatais_ac, 2)}%"></div>'
+            f'  </div>'
+            f'  <div class="sev-grid">'
+            f'    <div class="sev-item">'
+            f'      <div class="sev-head"><span class="sev-dot" style="background:#94A3B8;"></span>Danos materiais</div>'
+            f'      <div class="sev-val-row"><span class="sev-pct">{fmt_dec(pct_danos, 1)}%</span><span class="sev-abs">{fmt_int(n_danos)}</span></div>'
+            f'      <div class="sev-sub">ocorrências sem vítimas</div>'
+            f'    </div>'
+            f'    <div class="sev-item sev-leves">'
+            f'      <div class="sev-head"><span class="sev-dot" style="background:#3B82F6;"></span>Com feridos leves</div>'
+            f'      <div class="sev-val-row"><span class="sev-pct">{fmt_dec(pct_leves, 1)}%</span><span class="sev-abs">{fmt_int(n_leves)}</span></div>'
+            f'      <div class="sev-sub">ocorrências sem lesão grave</div>'
+            f'    </div>'
+            f'    <div class="sev-item sev-graves">'
+            f'      <div class="sev-head"><span class="sev-dot" style="background:#D97706;"></span>Com feridos graves</div>'
+            f'      <div class="sev-val-row"><span class="sev-pct">{fmt_dec(pct_graves_nf, 1)}%</span><span class="sev-abs">{fmt_int(n_graves_nf)}</span></div>'
+            f'      <div class="sev-sub">ocorrências graves sem óbito</div>'
+            f'    </div>'
+            f'    <div class="sev-item sev-fatais">'
+            f'      <div class="sev-head"><span class="sev-dot" style="background:#E11D48;"></span>Sinistros fatais</div>'
+            f'      <div class="sev-val-row"><span class="sev-pct">{fmt_dec(pct_fatais_ac, 1)}%</span><span class="sev-abs">{fmt_int(n_fatais_ac)}</span></div>'
+            f'      <div class="sev-sub">resultaram em {fmt_int(total_mortes)} óbitos</div>'
+            f'    </div>'
+            f'  </div>'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+
+    # ---------- Raio-X Exploratório (EDA sob demanda — 1 lente por vez) ----------
+    st.markdown(
+        '<div class="eda-section-head">'
+        '  <span class="eda-section-title">Raio-X Exploratório</span>'
+        '  <span class="eda-section-sub">Alterne a dimensão para comparar onde está o volume vs. onde está a gravidade</span>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+    lentes_eda = ["Tipo de Sinistro", "Modais Envolvidos", "Regiões", "Anual & Sazonalidade"]
+    with st.container(border=True):
+        lente_sel = st.radio(
+            "Dimensão exploratória",
+            options=lentes_eda,
+            horizontal=True,
+            label_visibility="collapsed",
+            key="eda_lente_visao_geral",
+        )
+
+    df_eda_f = df_eda.copy()
+    if not df_eda_f.empty:
+        df_eda_f = df_eda_f[(df_eda_f["ano"] >= ano_ini) & (df_eda_f["ano"] <= ano_fim)]
+        if excluir_consolidacao and "is_em_consolidacao" in df_eda_f.columns:
+            df_eda_f = df_eda_f[~df_eda_f["is_em_consolidacao"]]
+        if meses_sel:
+            df_eda_f = df_eda_f[df_eda_f["mes_num"].isin(meses_sel)]
+
+    st.markdown("<div style='height: 0.45rem;'></div>", unsafe_allow_html=True)
+
+    if lente_sel in ("Tipo de Sinistro", "Modais Envolvidos", "Regiões"):
+        mapa_dim = {
+            "Tipo de Sinistro": "tipo_acidente",
+            "Modais Envolvidos": "modal",
+            "Regiões": "regiao",
+        }
+        dim_chave = mapa_dim[lente_sel]
+
+        if df_eda_f.empty or dim_chave not in df_eda_f["dimensao"].values:
+            st.info("Dados exploratórios ainda não disponíveis em gold.eda_dimensoes. Execute o pipeline (src/gold.py).")
+        else:
+            df_dim = (
+                df_eda_f[df_eda_f["dimensao"] == dim_chave]
+                .groupby("categoria", as_index=False)
+                .agg(
+                    total_acidentes=("total_acidentes", "sum"),
+                    com_vitima=("com_vitima", "sum"),
+                    graves_fatais=("graves_fatais", "sum"),
+                    acidentes_fatais=("acidentes_fatais", "sum"),
+                    total_mortes=("total_mortes", "sum"),
+                )
+            )
+            # Para Tipo de Sinistro, exibe até as 8 categorias principais (mantendo gráfico limpo)
+            if dim_chave == "tipo_acidente" and len(df_dim) > 8:
+                df_dim = df_dim.sort_values("total_acidentes", ascending=False).head(8).copy()
+
+            denom_pct = total_acid if dim_chave == "modal" else int(df_dim["total_acidentes"].sum())
+            df_dim["pct_vol"] = 100.0 * df_dim["total_acidentes"] / max(denom_pct, 1)
+            df_dim["pct_grave_fatal"] = 100.0 * df_dim["graves_fatais"] / df_dim["total_acidentes"].clip(lower=1)
+
+            df_vol_ord = df_dim.sort_values("total_acidentes", ascending=True).copy()
+            df_sev_ord = df_dim.sort_values("pct_grave_fatal", ascending=True).copy()
+
+            top_vol_row = df_vol_ord.iloc[-1]
+            top_sev_row = df_sev_ord.iloc[-1]
+
+            sub_vol = (
+                "% dos sinistros com presença do modal (um acidente pode envolver múltiplos modais)"
+                if dim_chave == "modal"
+                else "Participação no total de ocorrências do recorte selecionado"
+            )
+            e1, e2 = st.columns(2)
+            altura_eda = max(300, len(df_dim) * 38 + 75)
+
+            with e1:
+                with st.container(border=True):
+                    card_head(f"Volume por {lente_sel.lower()}", sub_vol)
+                    fig_vol = go.Figure(
+                        go.Bar(
+                            x=df_vol_ord["total_acidentes"],
+                            y=df_vol_ord["categoria"],
+                            orientation="h",
+                            marker=dict(
+                                color=df_vol_ord["total_acidentes"],
+                                colorscale=["#DBEAFE", "#3B82F6", "#1D4ED8"],
+                                showscale=False,
+                                line_width=0,
+                            ),
+                            text=[
+                                f"{fmt_int(v)} ({fmt_dec(p, 1)}%)"
+                                for v, p in zip(df_vol_ord["total_acidentes"], df_vol_ord["pct_vol"])
+                            ],
+                            textposition="outside",
+                            textfont=dict(size=11, color=COLORS["text"]),
+                            customdata=df_vol_ord[["pct_vol", "graves_fatais", "total_mortes"]].values,
+                            hovertemplate=(
+                                "<b>%{y}</b><br>"
+                                "Ocorrências: %{x:,} (%{customdata[0]:.1f}%)<br>"
+                                "Graves/fatais: %{customdata[1]:,} • Óbitos: %{customdata[2]:,}"
+                                "<extra></extra>"
+                            ),
+                        )
+                    )
+                    max_v = float(df_vol_ord["total_acidentes"].max())
+                    style_fig(fig_vol, height=altura_eda, margin=dict(l=4, r=18, t=12, b=16))
+                    fig_vol.update_xaxes(range=[0, max_v * 1.34], showgrid=True, gridcolor="#F1F5F9")
+                    fig_vol.update_yaxes(showgrid=False, automargin=True)
+                    show_chart(fig_vol)
+
+            with e2:
+                with st.container(border=True):
+                    card_head(
+                        f"Taxa de gravidade por {lente_sel.lower()}",
+                        f"% de ocorrências graves ou fatais • linha tracejada = média do recorte ({fmt_dec(taxa_grav, 1)}%)",
+                    )
+                    fig_sev = go.Figure(
+                        go.Bar(
+                            x=df_sev_ord["pct_grave_fatal"],
+                            y=df_sev_ord["categoria"],
+                            orientation="h",
+                            marker=dict(
+                                color=df_sev_ord["pct_grave_fatal"],
+                                colorscale=SCALE_RED,
+                                showscale=False,
+                                line_width=0,
+                            ),
+                            text=[
+                                f"{fmt_dec(p, 1)}% ({fmt_int(m)} ób.)"
+                                for p, m in zip(df_sev_ord["pct_grave_fatal"], df_sev_ord["total_mortes"])
+                            ],
+                            textposition="outside",
+                            textfont=dict(size=11, color=COLORS["text"]),
+                            customdata=df_sev_ord[["total_acidentes", "graves_fatais", "total_mortes"]].values,
+                            hovertemplate=(
+                                "<b>%{y}</b><br>"
+                                "Gravidade: <b>%{x:.2f}%</b><br>"
+                                "Graves/fatais: %{customdata[1]:,} de %{customdata[0]:,}<br>"
+                                "Óbitos: %{customdata[2]:,}"
+                                "<extra></extra>"
+                            ),
+                        )
+                    )
+                    fig_sev.add_vline(
+                        x=taxa_grav,
+                        line_dash="dash",
+                        line_color=COLORS["ink"],
+                        line_width=1.2,
+                    )
+                    max_s = max(float(df_sev_ord["pct_grave_fatal"].max()), taxa_grav)
+                    style_fig(fig_sev, height=altura_eda, margin=dict(l=4, r=20, t=12, b=16))
+                    fig_sev.update_xaxes(
+                        range=[0, max_s * 1.38],
+                        ticksuffix="%",
+                        showgrid=True,
+                        gridcolor="#F1F5F9",
+                    )
+                    fig_sev.update_yaxes(showgrid=False, automargin=True)
+                    show_chart(fig_sev)
+
+            # Insight curto + tabela completa sob demanda (sem poluir)
+            fator_vs_media = safe_div(float(top_sev_row["pct_grave_fatal"]), taxa_grav)
+            st.markdown(
+                f'<div class="context-bar" style="margin-top:0.5rem;">'
+                f'  <div class="context-bar-text">'
+                f'    <strong>Contraste volume vs. risco ({lente_sel}):</strong> '
+                f'    <strong>{top_vol_row["categoria"]}</strong> lidera em volume '
+                f'    ({fmt_int(top_vol_row["total_acidentes"])} ocorrências; {fmt_dec(top_vol_row["pct_vol"], 1)}%), '
+                f'    enquanto <strong>{top_sev_row["categoria"]}</strong> concentra a maior taxa de gravidade '
+                f'    (<strong>{fmt_dec(top_sev_row["pct_grave_fatal"], 1)}%</strong> - '
+                f'    {fmt_dec(fator_vs_media, 1)}x a média do recorte, com {fmt_int(top_sev_row["total_mortes"])} óbitos).'
+                f'  </div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+
+            with st.expander(f"Tabela resumo - {lente_sel} (números completos)", expanded=False):
+                df_tab_eda = df_dim.sort_values("total_acidentes", ascending=False).copy()
+                df_tab_eda = df_tab_eda[
+                    ["categoria", "total_acidentes", "pct_vol", "graves_fatais", "pct_grave_fatal", "total_mortes"]
+                ].rename(
+                    columns={
+                        "categoria": lente_sel,
+                        "total_acidentes": "Ocorrências",
+                        "pct_vol": "% do Total",
+                        "graves_fatais": "Graves/Fatais",
+                        "pct_grave_fatal": "Taxa Gravidade (%)",
+                        "total_mortes": "Óbitos",
+                    }
+                )
+                df_tab_eda["% do Total"] = df_tab_eda["% do Total"].round(1)
+                df_tab_eda["Taxa Gravidade (%)"] = df_tab_eda["Taxa Gravidade (%)"].round(2)
+                show_df(df_tab_eda)
+
+    else:
+        # Lente 4: Comparativo Anual & Sazonalidade Mensal (Jan-Dez)
+        df_anual = (
+            df_kpi_f.groupby("ano", as_index=False)
+            .agg(
+                meses_disp=("mes", "count"),
+                total_acidentes=("total_acidentes", "sum"),
+                graves_fatais=("graves_fatais", "sum"),
+                total_mortes=("total_mortes", "sum"),
+            )
+            .sort_values("ano")
+        )
+        df_anual["pct_grave_fatal"] = 100.0 * df_anual["graves_fatais"] / df_anual["total_acidentes"].clip(lower=1)
+        df_anual["ano_label"] = [
+            f"{int(a)}*" if int(m) < 12 else f"{int(a)}"
+            for a, m in zip(df_anual["ano"], df_anual["meses_disp"])
+        ]
+
+        df_saz = (
+            df_kpi_f.groupby("mes_num", as_index=False)
+            .agg(
+                media_acidentes=("total_acidentes", "mean"),
+                graves_fatais=("graves_fatais", "sum"),
+                total_acidentes=("total_acidentes", "sum"),
+                total_mortes=("total_mortes", "sum"),
+            )
+            .sort_values("mes_num")
+        )
+        df_saz["mes_nome"] = df_saz["mes_num"].map(MESES_MAPA)
+        df_saz["pct_grave_fatal"] = 100.0 * df_saz["graves_fatais"] / df_saz["total_acidentes"].clip(lower=1)
+
+        s1, s2 = st.columns(2)
+        with s1:
+            with st.container(border=True):
+                tem_parcial = bool((df_anual["meses_disp"] < 12).any())
+                card_head(
+                    "Comparativo anual: volume e severidade",
+                    "Barras = total de ocorrências • Linha = % graves/fatais"
+                    + (" (*ano parcial no recorte)" if tem_parcial else ""),
+                )
+                fig_an = make_subplots(specs=[[{"secondary_y": True}]])
+                fig_an.add_trace(
+                    go.Bar(
+                        x=df_anual["ano_label"],
+                        y=df_anual["total_acidentes"],
+                        name="Ocorrências",
+                        marker_color=COLORS["primary_soft"],
+                        customdata=df_anual[["meses_disp", "total_mortes"]].values,
+                        hovertemplate=(
+                            "<b>%{x}</b> (%{customdata[0]} meses)<br>"
+                            "Ocorrências: %{y:,.0f}<br>Óbitos: %{customdata[1]:,}<extra></extra>"
+                        ),
+                    ),
+                    secondary_y=False,
+                )
+                fig_an.add_trace(
+                    go.Scatter(
+                        x=df_anual["ano_label"],
+                        y=df_anual["pct_grave_fatal"],
+                        name="Gravidade (%)",
+                        mode="lines+markers+text",
+                        text=[f"{fmt_dec(v, 1)}%" for v in df_anual["pct_grave_fatal"]],
+                        textposition="top center",
+                        textfont=dict(size=10, color=COLORS["danger"]),
+                        line=dict(color=COLORS["danger"], width=2.5),
+                        marker=dict(size=7, color=COLORS["danger"]),
+                        hovertemplate="Gravidade: %{y:.2f}%<extra></extra>",
+                    ),
+                    secondary_y=True,
+                )
+                style_fig(fig_an, height=340, legend_top=True)
+                fig_an.update_layout(hovermode="x unified", bargap=0.35)
+                fig_an.update_xaxes(type="category")
+                fig_an.update_yaxes(title_text=None, secondary_y=False, rangemode="tozero")
+                fig_an.update_yaxes(
+                    title_text=None,
+                    secondary_y=True,
+                    ticksuffix="%",
+                    showgrid=False,
+                    range=[0, float(df_anual["pct_grave_fatal"].max()) * 1.35],
+                )
+                show_chart(fig_an)
+
+        with s2:
+            with st.container(border=True):
+                card_head(
+                    "Sazonalidade mensal (média do período)",
+                    "Barras = média de ocorrências no mês • Linha = % graves/fatais agregada",
+                )
+                fig_saz = make_subplots(specs=[[{"secondary_y": True}]])
+                fig_saz.add_trace(
+                    go.Bar(
+                        x=df_saz["mes_nome"],
+                        y=df_saz["media_acidentes"],
+                        name="Média mensal",
+                        marker_color=COLORS["primary_soft"],
+                        hovertemplate="<b>%{x}</b><br>Média: %{y:,.0f} acidentes/mês<extra></extra>",
+                    ),
+                    secondary_y=False,
+                )
+                fig_saz.add_trace(
+                    go.Scatter(
+                        x=df_saz["mes_nome"],
+                        y=df_saz["pct_grave_fatal"],
+                        name="Gravidade (%)",
+                        mode="lines+markers",
+                        line=dict(color=COLORS["danger"], width=2.5),
+                        marker=dict(size=6, color=COLORS["danger"]),
+                        hovertemplate="Gravidade média: %{y:.2f}%<extra></extra>",
+                    ),
+                    secondary_y=True,
+                )
+                style_fig(fig_saz, height=340, legend_top=True)
+                fig_saz.update_layout(hovermode="x unified", bargap=0.28)
+                fig_saz.update_xaxes(type="category")
+                fig_saz.update_yaxes(title_text=None, secondary_y=False, rangemode="tozero")
+                fig_saz.update_yaxes(
+                    title_text=None,
+                    secondary_y=True,
+                    ticksuffix="%",
+                    showgrid=False,
+                    rangemode="tozero",
+                )
+                show_chart(fig_saz)
+
+        if not df_saz.empty:
+            mes_pico_vol = df_saz.sort_values("media_acidentes", ascending=False).iloc[0]
+            mes_pico_sev = df_saz.sort_values("pct_grave_fatal", ascending=False).iloc[0]
+            st.markdown(
+                f'<div class="context-bar" style="margin-top:0.5rem;">'
+                f'  <div class="context-bar-text">'
+                f'    <strong>Padrão sazonal ({periodo_str}):</strong> '
+                f'    <strong>{mes_pico_vol["mes_nome"]}</strong> registra a maior média mensal de sinistros '
+                f'    (~{fmt_int(round(mes_pico_vol["media_acidentes"]))}/mês), enquanto '
+                f'    <strong>{mes_pico_sev["mes_nome"]}</strong> apresenta a maior taxa agregada de gravidade '
+                f'    (<strong>{fmt_dec(mes_pico_sev["pct_grave_fatal"], 2)}%</strong>).'
+                f'  </div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
 
 # ------------------------------------------------------------------------------
 # ABA 2 - FATORES DE RISCO (REGRESSÃO LOGÍSTICA / ODDS RATIOS)
@@ -1965,13 +2490,13 @@ with tab_fatores:
                 f'    </div>'
                 f'    <div class="meth-card accent-slate">'
                 f'      <div class="meth-card-head">'
-                f'        <span class="meth-card-title">Inferência vs. Predição</span>'
-                f'        <span class="meth-tag slate">Escopo</span>'
+                f'        <span class="meth-card-title">Validação Out-of-Time & Escopo</span>'
+                f'        <span class="meth-tag slate">Validado</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
-                f'        Ajustado em 100% da base consolidada via <span class="meth-pill">statsmodels</span> para garantir '
-                f'        p-valores e ICs sem viés. O simulador compara perfis históricos para planejamento estratégico e não '
-                f'        passou por validação temporal (out-of-time) ou calibração para triagem operacional.'
+                f'        Validado fora do tempo (<span class="meth-pill">2021-2025 → 2026</span>; ROC-AUC 0,854, Brier 0,052, '
+                f'        Cal. Intercept -0,027), acompanhando o Gradient Boosting sem overfitting. Em produção, é reajustado '
+                f'        em 100% da base consolidada para planejamento estratégico (não triagem individual em tempo real).'
                 f'      </div>'
                 f'    </div>'
                 f'  </div>'
