@@ -1620,7 +1620,7 @@ with tab_geral:
             unsafe_allow_html=True,
         )
 
-    # ---------- Raio-X Exploratório (EDA sob demanda — 1 lente por vez) ----------
+    # ---------- Raio-X Exploratório (EDA sob demanda - 1 lente por vez) ----------
     st.markdown(
         '<div class="eda-section-head">'
         '  <span class="eda-section-title">Raio-X Exploratório</span>'
@@ -2496,7 +2496,7 @@ with tab_fatores:
                 f'        <span class="meth-tag slate">Validado OOT</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
-                f'        Modelo estatístico para explicar fatores e estratificar perfis de risco — não um classificador de '
+                f'        Modelo estatístico para explicar fatores e estratificar perfis de risco - não um classificador de '
                 f'        Machine Learning para prever acidentes individuais. Auditado fora do tempo '
                 f'        (<span class="meth-pill">2021-2025 → 2026</span>; ROC-AUC 0,854, PR-AUC 0,269, Brier Skill +12,3%), '
                 f'        confirmando boa calibração das taxas médias por perfil e estabilidade frente a modelos caixa-preta.'
