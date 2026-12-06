@@ -1463,6 +1463,11 @@ with tab_fatores:
         df_mod["rotulo_curto"] = df_mod["fator"].apply(_rotulo_curto)
 
         n_obs_logit = int(df_logit["n_observacoes"].iloc[0])
+        n_clusters_logit = (
+            int(df_logit["n_clusters"].iloc[0])
+            if "n_clusters" in df_logit.columns and pd.notna(df_logit["n_clusters"].iloc[0])
+            else None
+        )
         roc_logit = float(df_logit["roc_auc"].iloc[0])
         pr_logit = float(df_logit["pr_auc"].iloc[0])
         r2_logit = float(df_logit["pseudo_r2"].iloc[0])
@@ -1904,13 +1909,24 @@ with tab_fatores:
             if prev_logit
             else "base desbalanceada"
         )
+        base_sub_logit = (
+            f"acidentes em {fmt_int(n_clusters_logit)} clusters de via"
+            if n_clusters_logit
+            else "acidentes válidos"
+        )
+        texto_cluster_lead = (
+            f" com <strong>erros-padrão robustos clusterizados por logradouro</strong> "
+            f"({fmt_int(n_clusters_logit)} clusters) para corrigir a correlação entre sinistros ocorridos na mesma via,"
+            if n_clusters_logit
+            else ""
+        )
         with st.expander("Seção Metodológica - Regressão Logística, Referências e Auditoria", expanded=False):
             st.markdown(
                 f'<div class="meth-wrap">'
                 f'  <div class="meth-lead">'
                 f'    Esta aba utiliza uma <strong>Regressão Logística</strong> ajustada por Máxima Verossimilhança pura '
-                f'    (sem regularização) sobre todo o histórico consolidado para isolar o efeito líquido de cada fator '
-                f'    sobre a chance de um acidente resultar em <strong>vítima grave ou fatal</strong>.'
+                f'    (sem regularização){texto_cluster_lead} sobre todo o histórico consolidado para isolar o efeito líquido '
+                f'    de cada fator sobre a chance de um acidente resultar em <strong>vítima grave ou fatal</strong>.'
                 f'  </div>'
                 f'  <div class="meth-subtitle first">1. Como interpretar o Forest Plot e o Simulador</div>'
                 f'  <div class="meth-grid">'
@@ -1942,9 +1958,9 @@ with tab_fatores:
                 f'        <span class="meth-tag amber">Incerteza</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
-                f'        As barras horizontais representam o intervalo de confiança de 95%. Categorias com menor volume '
-                f'        histórico (como <span class="meth-pill">Patinete</span>) apresentam barras mais longas, refletindo '
-                f'        maior margem de incerteza na estimativa.'
+                f'        As barras horizontais representam o intervalo de confiança de 95% com erros-padrão clusterizados '
+                f'        por logradouro. Categorias com menor volume histórico (como <span class="meth-pill">Patinete</span>) '
+                f'        apresentam barras mais longas, refletindo maior margem de incerteza na estimativa.'
                 f'      </div>'
                 f'    </div>'
                 f'    <div class="meth-card accent-slate">'
@@ -2016,7 +2032,7 @@ with tab_fatores:
                 f'    <div class="meth-stat">'
                 f'      <div class="meth-stat-label">Base Consolidada</div>'
                 f'      <div class="meth-stat-value">{fmt_int(n_obs_logit)}</div>'
-                f'      <div class="meth-stat-sub">acidentes válidos</div>'
+                f'      <div class="meth-stat-sub">{base_sub_logit}</div>'
                 f'    </div>'
                 f'    <div class="meth-stat">'
                 f'      <div class="meth-stat-label">ROC-AUC</div>'

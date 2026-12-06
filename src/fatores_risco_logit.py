@@ -17,6 +17,7 @@ MIN_GRAVES_TIPO = 1
 MIN_GRAVES_REGIAO = 1
 MIN_GRAVES_ANO = 10
 MIN_OCORRENCIAS_PATINETE = 50
+MIN_CLUSTERS_LOGRADOURO = 100
 MIN_ROC_AUC = 0.75
 MAX_IC_SUP = 100.0
 
@@ -126,11 +127,17 @@ def _modal_valido_para_modelo(
 
 
 def _validar_quality_gate(
-    modelo, df_export: pd.DataFrame, roc_auc: float
+    modelo, df_export: pd.DataFrame, roc_auc: float, n_clusters: int
 ) -> None:
     """Impede sobrescrever a tabela gold se o modelo apresentar instabilidade."""
     if not modelo.mle_retvals.get("converged", False):
         raise RuntimeError("Abortado: Regressão Logística não convergiu no MLE.")
+
+    if n_clusters < MIN_CLUSTERS_LOGRADOURO:
+        raise RuntimeError(
+            f"Abortado: número de clusters de logradouro abaixo do mínimo "
+            f"({n_clusters} < {MIN_CLUSTERS_LOGRADOURO})."
+        )
 
     intercepto = float(modelo.params.get("Intercept", np.nan))
     if not np.isfinite(intercepto):
@@ -236,6 +243,7 @@ def executar_fatores_risco_logit(
 
     query = f"""
     SELECT
+        id_acidente,
         target_grave_fatal,
         ano,
         hora_int,
@@ -243,6 +251,7 @@ def executar_fatores_risco_logit(
         is_feriado,
         tipo_acidente,
         regiao,
+        logradouro_1,
         tem_carro,
         tem_moto,
         tem_bicicleta,
@@ -358,7 +367,21 @@ def executar_fatores_risco_logit(
             + termo_ano
         )
 
-        modelo = smf.logit(formula=formula, data=df).fit(disp=False)
+        # Cluster por logradouro_1 (registros 'Não informado' recebem cluster individual
+        # para evitar correlacionar artificialmente ruas desconhecidas diferentes)
+        log_serie = df["logradouro_1"].fillna("Não informado").astype(str).str.strip()
+        df["cluster_via"] = np.where(
+            (log_serie == "") | (log_serie == "Não informado"),
+            "NI_" + df["id_acidente"].astype(str),
+            log_serie,
+        )
+        n_clusters = int(df["cluster_via"].nunique())
+
+        modelo = smf.logit(formula=formula, data=df).fit(
+            disp=False,
+            cov_type="cluster",
+            cov_kwds={"groups": df["cluster_via"]},
+        )
 
         probs = modelo.predict(df)
         roc_auc = float(roc_auc_score(df["target_grave_fatal"], probs))
@@ -392,6 +415,8 @@ def executar_fatores_risco_logit(
         df_export["intercepto"] = float(modelo.params["Intercept"])
         df_export["ano_max"] = ano_max
         df_export["n_observacoes"] = int(modelo.nobs)
+        df_export["n_clusters"] = n_clusters
+        df_export["tipo_erro_padrao"] = "cluster_logradouro"
         df_export["prevalencia_alvo"] = round(prevalencia, 4)
         df_export["roc_auc"] = round(roc_auc, 4)
         df_export["pr_auc"] = round(pr_auc, 4)
@@ -402,7 +427,7 @@ def executar_fatores_risco_logit(
         df_export = df_export.sort_values("odds_ratio", ascending=False).reset_index(drop=True)
 
         # Trava 2: Quality Gate antes de qualquer escrita no banco
-        _validar_quality_gate(modelo, df_export, roc_auc)
+        _validar_quality_gate(modelo, df_export, roc_auc, n_clusters=n_clusters)
 
         # Escrita atômica: se algo falhar, a tabela anterior permanece intacta
         with engine.begin() as conn:
@@ -443,9 +468,10 @@ def executar_fatores_risco_logit(
             qtd = conn.execute(text("SELECT COUNT(*) FROM gold.fatores_risco_logit;")).scalar()
 
         logger.info(
-            "gold.fatores_risco_logit atualizada (%s linhas | N=%s | ROC-AUC=%.4f | PR-AUC=%.4f).",
+            "gold.fatores_risco_logit atualizada (%s linhas | N=%s | Clusters=%s | ROC-AUC=%.4f | PR-AUC=%.4f).",
             qtd,
             int(modelo.nobs),
+            n_clusters,
             roc_auc,
             pr_auc,
         )

@@ -95,6 +95,8 @@ COLUNAS_NUMERICAS_ACIDENTES = [
 MIN_LINHAS_ACIDENTES = 10_000
 MIN_LINHAS_VITIMAS = 10_000
 MAX_PCT_NULOS_CRITICOS = 0.05
+MAX_PCT_LOGRADOURO_INVALIDO = 0.05
+MIN_VIAS_DISTINTAS = 500
 TAXA_GRAVE_FATAL_MIN = 0.01
 TAXA_GRAVE_FATAL_MAX = 0.30
 MIN_MATCH_JOIN_VITIMAS = 0.95
@@ -127,6 +129,28 @@ PREFIXOS_OFICIAIS_EPTC = {
     "AV", "R", "ESTR", "LG", "PCA", "TRAV", "TUN", "BC", "AL", "VDT", "AC",
     "VA", "VE", "PSG", "PSN", "CA", "DIR", "TRVS", "LE", "TERM", "VIA",
     "JAR", "ESP", "TREV", "PT", "EST", "PRQ", "RP", "AS", "RTL",
+}
+
+# Mapeamento defensivo caso a fonte passe a enviar prefixos por extenso ou abreviados
+MAPA_PREFIXOS_LOGRADOURO = {
+    "AVENIDA": "AV",
+    "RUA": "R",
+    "ESTRADA": "ESTR",
+    "PRACA": "PCA",
+    "TRAVESSA": "TRAV",
+    "LARGO": "LG",
+    "BECO": "BC",
+    "ALAMEDA": "AL",
+    "VIADUTO": "VDT",
+    "TUNEL": "TUN",
+    "ACESSO": "AC",
+    "PARQUE": "PRQ",
+    "TERMINAL": "TERM",
+    "PASSAGEM": "PSG",
+    "PASSARELA": "PSN",
+    "TREVO": "TREV",
+    "PONTE": "PT",
+    "ROTULA": "RTL",
 }
 
 # Limites geográficos aproximados do município de Porto Alegre
@@ -198,7 +222,7 @@ def _padronizar_categoria(serie: pd.Series, capitalizar: bool = True) -> pd.Seri
 def _padronizar_logradouro(
     serie: pd.Series, valor_invalido: str | None = "Não informado"
 ) -> pd.Series:
-    """Remove acentos, espaços extras e descarta logradouros fora do padrão oficial."""
+    """Remove acentos, normaliza prefixo oficial e descarta logradouros inválidos."""
     def _normalizar(val):
         if pd.isna(val):
             return None
@@ -207,15 +231,20 @@ def _padronizar_logradouro(
             .encode("ascii", "ignore")
             .decode("ascii")
         )
-        return " ".join(txt.upper().split())
+        tokens = txt.upper().split()
+        if len(tokens) < 2:
+            return None
+        prefixo = tokens[0].rstrip(".")
+        prefixo = MAPA_PREFIXOS_LOGRADOURO.get(prefixo, prefixo)
+        if prefixo not in PREFIXOS_OFICIAIS_EPTC:
+            return None
+        return " ".join([prefixo, *tokens[1:]])
 
     s = pd.Series(
         [_normalizar(v) for v in serie], index=serie.index, dtype="string"
     )
-    primeiro_token = s.str.split().str[0]
-    valido = s.notna() & primeiro_token.isin(PREFIXOS_OFICIAIS_EPTC)
     fallback = pd.NA if valor_invalido is None else valor_invalido
-    return s.where(valido, fallback).astype("string")
+    return s.fillna(fallback).astype("string")
 
 
 def _padronizar_base_comum(df: pd.DataFrame) -> pd.DataFrame:
@@ -360,6 +389,26 @@ def _validar_metricas_acidentes(
         raise ValueError(
             f"[acidentes] Taxa de graves/fatais fora da faixa plausível: "
             f"{taxa_grave_fatal:.2%} (esperado: {TAXA_GRAVE_FATAL_MIN:.0%} a {TAXA_GRAVE_FATAL_MAX:.0%})."
+        )
+
+    # Quality Gate de logradouro_1 (protege ranking Empirical Bayes e clusters do Logit)
+    log_invalido = df["logradouro_1"].isna() | (df["logradouro_1"] == "Não informado")
+    pct_log_invalido = float(log_invalido.mean())
+    vias_distintas = int(df.loc[~log_invalido, "logradouro_1"].nunique())
+    logger.info(
+        f"[acidentes] Qualidade logradouro_1: {1.0 - pct_log_invalido:.2%} válidos "
+        f"| {vias_distintas:,} vias distintas."
+    )
+    if pct_log_invalido > MAX_PCT_LOGRADOURO_INVALIDO:
+        raise ValueError(
+            f"[acidentes] Excesso de logradouros inválidos/'Não informado': "
+            f"{pct_log_invalido:.2%} (limite: {MAX_PCT_LOGRADOURO_INVALIDO:.2%}). "
+            f"Possível mudança de padrão de prefixo na fonte."
+        )
+    if vias_distintas < MIN_VIAS_DISTINTAS:
+        raise ValueError(
+            f"[acidentes] Cardinalidade anormalmente baixa em 'logradouro_1': "
+            f"{vias_distintas:,} vias distintas (mínimo: {MIN_VIAS_DISTINTAS:,})."
         )
 
 
