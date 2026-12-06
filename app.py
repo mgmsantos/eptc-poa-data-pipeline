@@ -2358,12 +2358,18 @@ with tab_fatores:
                         prob_sim_pct = 100.0 / (1.0 + np.exp(-z_sim))
 
                         rotulo_ano = f" ({ano_ref_sim})" if ano_ref_sim else ""
+                        casos_em_100 = max(1, int(round(prob_sim_pct))) if prob_sim_pct >= 0.5 else 0
+                        leitura_100 = (
+                            f"~{casos_em_100} em cada 100 ocorrências"
+                            if casos_em_100 >= 1
+                            else "< 1 em cada 100 ocorrências"
+                        )
                         kpi_box(
                             "Gravidade Esperada do Perfil (Grave/Fatal)",
                             f"{fmt_dec(prob_sim_pct, 1)}%",
-                            pill=f"{fmt_dec(or_combinado, 2)}x • {badge_txt}",
+                            pill=f"{fmt_dec(or_combinado, 2)}x • {leitura_100}",
                             pill_class=cls_pill,
-                            sub=f"Cenário-base{rotulo_ano}: {fmt_dec(prob_base_pct, 1)}% (carro, dia útil, 12h-18h, Centro)",
+                            sub=f"{badge_txt} • Base{rotulo_ano}: {fmt_dec(prob_base_pct, 1)}% (carro, dia útil, 12h-18h, Centro)",
                             accent=accent_sim,
                             stack_sub=True,
                         )
@@ -2427,8 +2433,64 @@ with tab_fatores:
             alert=True,
         )
 
-        # ---------- Seção Metodológica Unificada + Monitoramento ----------
+        # ---------- Aplicação na Gestão Pública (colapsado para manter a tela limpa) ----------
         st.markdown("<div style='height: 0.4rem;'></div>", unsafe_allow_html=True)
+
+        with st.expander("Aplicação Prática - Como usar os fatores de risco na gestão da EPTC", expanded=False):
+            st.markdown(
+                '<div class="meth-wrap">'
+                '  <div class="meth-lead">'
+                '    Em gestão pública com equipes e orçamento limitados, estratificar a <strong>gravidade esperada por perfil</strong> '
+                '    permite direcionar recursos para onde o retorno em vidas salvas é maior (na validação de 2026, os '
+                '    <strong>20% de cenários de maior risco concentraram 66% dos sinistros graves e fatais</strong>).'
+                '  </div>'
+                '  <div class="meth-grid">'
+                '    <div class="meth-card accent-danger">'
+                '      <div class="meth-card-head">'
+                '        <span class="meth-card-title">Escalas e Blitz</span>'
+                '        <span class="meth-tag red">Operação</span>'
+                '      </div>'
+                '      <div class="meth-card-desc">'
+                '        Concentra fluidez no horário comercial (07h-18h) e antecipa blitz de velocidade, alcoolemia e motos '
+                '        para as <span class="meth-pill">19h-23h</span> e fins de semana.'
+                '      </div>'
+                '    </div>'
+                '    <div class="meth-card accent-amber">'
+                '      <div class="meth-card-head">'
+                '        <span class="meth-card-title">Prontidão de Emergência</span>'
+                '        <span class="meth-tag amber">Resposta</span>'
+                '      </div>'
+                '      <div class="meth-card-desc">'
+                '        Perfis de ~30% (ex.: moto à noite) sinalizam ~3 traumas graves a cada 10 ocorrências, apoiando o '
+                '        posicionamento prévio de equipes e viaturas.'
+                '      </div>'
+                '    </div>'
+                '    <div class="meth-card">'
+                '      <div class="meth-card-head">'
+                '        <span class="meth-card-title">Obras e Orçamento</span>'
+                '        <span class="meth-tag">Engenharia</span>'
+                '      </div>'
+                '      <div class="meth-card-desc">'
+                '        Fornece lastro técnico auditado para notas técnicas, radares, iluminação e travessias elevadas '
+                '        nos perfis e regiões de maior letalidade.'
+                '      </div>'
+                '    </div>'
+                '    <div class="meth-card accent-slate">'
+                '      <div class="meth-card-head">'
+                '        <span class="meth-card-title">Campanhas Direcionadas</span>'
+                '        <span class="meth-tag slate">Educação</span>'
+                '      </div>'
+                '      <div class="meth-card-desc">'
+                '        Troca ações genéricas por foco direto nos cenários de maior gravidade real '
+                '        (motociclistas à noite, travessias de pedestres e Zona Sul).'
+                '      </div>'
+                '    </div>'
+                '  </div>'
+                '</div>',
+                unsafe_allow_html=True,
+            )
+
+        # ---------- Seção Metodológica Unificada + Monitoramento ----------
 
         pr_sub = (
             f"{fmt_dec(pr_logit / prev_logit, 2)}x acima do acaso"
@@ -2492,7 +2554,7 @@ with tab_fatores:
                 f'    </div>'
                 f'    <div class="meth-card accent-slate">'
                 f'      <div class="meth-card-head">'
-                f'        <span class="meth-card-title">Estatística Inferencial (não ML)</span>'
+                f'        <span class="meth-card-title">Estatística Inferencial</span>'
                 f'        <span class="meth-tag slate">Validado OOT</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
