@@ -393,6 +393,7 @@ st.markdown(
         .meth-card.accent-slate { border-left-color: var(--ink); }
         .meth-card.accent-danger { border-left-color: var(--danger); }
         .meth-card.accent-amber { border-left-color: var(--amber); }
+        .meth-card.accent-good { border-left-color: var(--good); }
 
         .meth-card-head {
             display: flex;
@@ -421,6 +422,7 @@ st.markdown(
         .meth-tag.slate { color: #334155; background: #E2E8F0; }
         .meth-tag.red   { color: #BE123C; background: #FFE4E6; }
         .meth-tag.amber { color: #B45309; background: #FEF3C7; }
+        .meth-tag.green { color: #047857; background: #D1FAE5; }
 
         .meth-card-desc {
             font-size: 0.8rem;
@@ -946,25 +948,139 @@ def scope_bar(badge: str, text: str, kind: str = "dynamic"):
     )
 
 
-def sparkline_svg(values, color=COLORS["primary"], w=94, h=34) -> str:
-    vals = [float(v) for v in values if pd.notna(v)]
+def _monotone_cubic_path(pts: list[tuple[float, float]]) -> str:
+    """Gera path SVG com spline cúbica monótona (Fritsch-Carlson), suavizando sem criar picos falsos."""
+    n = len(pts)
+    if n < 2:
+        return ""
+    if n == 2:
+        return f"M {pts[0][0]:.2f},{pts[0][1]:.2f} L {pts[1][0]:.2f},{pts[1][1]:.2f}"
+
+    h = [pts[i + 1][0] - pts[i][0] for i in range(n - 1)]
+    d = [(pts[i + 1][1] - pts[i][1]) / h[i] for i in range(n - 1)]
+
+    m = [0.0] * n
+    m[0] = d[0]
+    m[-1] = d[-1]
+    for i in range(1, n - 1):
+        if d[i - 1] * d[i] > 0.0:
+            m[i] = 2.0 * d[i - 1] * d[i] / (d[i - 1] + d[i])
+
+    for i in range(n - 1):
+        if abs(d[i]) < 1e-12:
+            m[i] = 0.0
+            m[i + 1] = 0.0
+        else:
+            a = m[i] / d[i]
+            b = m[i + 1] / d[i]
+            s = a * a + b * b
+            if s > 9.0:
+                t = 3.0 / (s ** 0.5)
+                m[i] = t * a * d[i]
+                m[i + 1] = t * b * d[i]
+
+    cmds = [f"M {pts[0][0]:.2f},{pts[0][1]:.2f}"]
+    for i in range(n - 1):
+        x0, y0 = pts[i]
+        x1, y1 = pts[i + 1]
+        dx = h[i] / 3.0
+        cx1, cy1 = x0 + dx, y0 + m[i] * dx
+        cx2, cy2 = x1 - dx, y1 - m[i + 1] * dx
+        cmds.append(f"C {cx1:.2f},{cy1:.2f} {cx2:.2f},{cy2:.2f} {x1:.2f},{y1:.2f}")
+    return " ".join(cmds)
+
+
+def _preparar_sparkline_kpi(
+    df_kpi_f: pd.DataFrame,
+    col: str,
+    den: str | None = None,
+    usando_filtro_mes: bool = False,
+) -> tuple[pd.Series, str]:
+    """
+    Prepara uma série legível para os sparklines dos KPIs:
+    - > 24 meses contínuos: agrega por trimestre (média mensal ou taxa trimestral) + suavização leve (EMA),
+      evitando ruído de contagens baixas e quedas artificiais em trimestres parciais;
+    - 6 a 24 meses contínuos: média/taxa móvel de 3 meses;
+    - < 6 pontos ou meses específicos selecionados: mantém os períodos selecionados sem misturar meses distantes.
+    """
+    if df_kpi_f.empty:
+        return pd.Series(dtype=float), ""
+
+    df_ord = df_kpi_f.sort_values("mes")
+    n = len(df_ord)
+
+    if not usando_filtro_mes and n > 24:
+        trimestre = df_ord["mes"].dt.to_period("Q")
+        if den is None:
+            serie = df_ord.groupby(trimestre, sort=True)[col].mean()
+            tooltip = "Tendência trimestral suavizada (média mensal)"
+        else:
+            agg = df_ord.groupby(trimestre, sort=True)[[col, den]].sum()
+            serie = 100.0 * agg[col] / agg[den].replace(0, np.nan)
+            tooltip = "Tendência trimestral suavizada (%)"
+        serie = serie.dropna()
+        if len(serie) >= 3:
+            serie = serie.ewm(span=3, adjust=True).mean()
+        return serie, tooltip
+
+    if not usando_filtro_mes and n >= 6:
+        if den is None:
+            serie = df_ord[col].rolling(3, min_periods=1).mean()
+            tooltip = "Tendência mensal suavizada (média móvel 3m)"
+        else:
+            num = df_ord[col].rolling(3, min_periods=1).sum()
+            denom = df_ord[den].rolling(3, min_periods=1).sum().replace(0, np.nan)
+            serie = (100.0 * num / denom).dropna()
+            tooltip = "Tendência mensal suavizada (% • janela móvel 3m)"
+        return serie, tooltip
+
+    if den is None:
+        serie = df_ord[col]
+    else:
+        serie = (100.0 * df_ord[col] / df_ord[den].replace(0, np.nan)).dropna()
+    tooltip = "Evolução nos meses selecionados" if usando_filtro_mes else "Evolução mensal no recorte"
+    return serie, tooltip
+
+
+def sparkline_svg(values, color=COLORS["primary"], w=96, h=36, tooltip: str = "") -> str:
+    vals = [float(v) for v in values if pd.notna(v) and np.isfinite(float(v))]
     if len(vals) < 2:
         return ""
     lo, hi = min(vals), max(vals)
-    rng = (hi - lo) or 1.0
-    pad = 3
-    step = (w - 2 * pad) / (len(vals) - 1)
-    pts = [(pad + i * step, h - pad - (v - lo) / rng * (h - 2 * pad)) for i, v in enumerate(vals)]
-    line = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
-    area = f"{pad},{h - pad} {line} {pts[-1][0]:.1f},{h - pad}"
+    pad_x = 4.0
+    pad_y = 4.5
+    step = (w - 2.0 * pad_x) / (len(vals) - 1)
+    if (hi - lo) < 1e-9:
+        pts = [(pad_x + i * step, h / 2.0) for i in range(len(vals))]
+    else:
+        rng = hi - lo
+        pts = [
+            (pad_x + i * step, h - pad_y - (v - lo) / rng * (h - 2.0 * pad_y))
+            for i, v in enumerate(vals)
+        ]
+
+    line_d = _monotone_cubic_path(pts)
+    base_y = h - 1.5
+    area_d = f"{line_d} L {pts[-1][0]:.2f},{base_y:.2f} L {pts[0][0]:.2f},{base_y:.2f} Z"
     lx, ly = pts[-1]
+    grad_id = f"sg_{color.lstrip('#')}_{len(vals)}_{int(abs(sum(vals) * 100)) % 100000}"
+    title_attr = f' title="{tooltip}"' if tooltip else ""
+    title_tag = f"<title>{tooltip}</title>" if tooltip else ""
+
     return (
-        f'<div class="kpi-spark-wrap">'
+        f'<div class="kpi-spark-wrap"{title_attr}>'
         f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg">'
-        f'<polygon points="{area}" fill="{color}" fill-opacity="0.13"/>'
-        f'<polyline points="{line}" fill="none" stroke="{color}" stroke-width="1.8" '
+        f"{title_tag}"
+        f"<defs>"
+        f'<linearGradient id="{grad_id}" x1="0" y1="0" x2="0" y2="1">'
+        f'<stop offset="0%" stop-color="{color}" stop-opacity="0.22"/>'
+        f'<stop offset="100%" stop-color="{color}" stop-opacity="0.0"/>'
+        f"</linearGradient>"
+        f"</defs>"
+        f'<path d="{area_d}" fill="url(#{grad_id})"/>'
+        f'<path d="{line_d}" fill="none" stroke="{color}" stroke-width="1.75" '
         f'stroke-linejoin="round" stroke-linecap="round"/>'
-        f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="2.4" fill="{color}"/>'
+        f'<circle cx="{lx:.2f}" cy="{ly:.2f}" r="2.6" fill="{color}" stroke="#FFFFFF" stroke-width="1.1"/>'
         f"</svg></div>"
     )
 
@@ -981,6 +1097,7 @@ def kpi_box(
     delta_neutral=False,
     spark=None,
     spark_color=COLORS["primary"],
+    spark_tooltip="",
     text_value=False,
     stack_sub=False,
 ):
@@ -992,7 +1109,7 @@ def kpi_box(
         extra_cls += " stacked"
     card_cls = f"kpi accent-{accent}{extra_cls}"
     num_cls = "kpi-number text" if text_value else "kpi-number"
-    spark_html = sparkline_svg(spark, spark_color) if spark is not None else ""
+    spark_html = sparkline_svg(spark, spark_color, tooltip=spark_tooltip) if spark is not None else ""
     pill_html = f'<span class="kpi-pill {pill_class}">{pill}</span>' if pill else ""
 
     if stack_sub and pill and sub:
@@ -1206,13 +1323,44 @@ def load_gold_data():
     except Exception:
         df_eda = pd.DataFrame()
 
+    try:
+        df_eda_clima = _read_sql_safe("SELECT * FROM gold.eda_clima;", engine)
+        if not df_eda_clima.empty:
+            df_eda_clima["ano"] = df_eda_clima["ano"].astype(int)
+            df_eda_clima["mes_num"] = df_eda_clima["mes_num"].astype(int)
+            df_eda_clima["ordem_clima"] = df_eda_clima["ordem_clima"].astype(int)
+    except Exception:
+        df_eda_clima = pd.DataFrame()
+
     df_kpi["mes"] = pd.to_datetime(df_kpi["mes"])
     df_kpi["ano"] = df_kpi["mes"].dt.year.astype(int)
     df_kpi["mes_num"] = df_kpi["mes"].dt.month.astype(int)
-    return df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist, df_logit_cov, df_eda
+    return (
+        df_kpi,
+        df_hora,
+        df_vias,
+        df_vit,
+        df_eb,
+        df_logit,
+        df_logit_hist,
+        df_logit_cov,
+        df_eda,
+        df_eda_clima,
+    )
 
 
-df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist, df_logit_cov, df_eda = load_gold_data()
+(
+    df_kpi,
+    df_hora,
+    df_vias,
+    df_vit,
+    df_eb,
+    df_logit,
+    df_logit_hist,
+    df_logit_cov,
+    df_eda,
+    df_eda_clima,
+) = load_gold_data()
 
 # ==============================================================================
 # BARRA LATERAL (FILTROS, CONTEXTO E AUTORIA)
@@ -1420,6 +1568,14 @@ with tab_geral:
     pct_post = 100.0 * safe_div(mortes_post, total_mortes)
     media_mensal = int(df_kpi_f["total_acidentes"].mean())
 
+    usando_filtro_mes = bool(meses_sel) and len(meses_sel) < 12
+    spark_acid, tip_acid = _preparar_sparkline_kpi(df_kpi_f, "total_acidentes", usando_filtro_mes=usando_filtro_mes)
+    spark_graves, tip_graves = _preparar_sparkline_kpi(df_kpi_f, "graves_fatais", usando_filtro_mes=usando_filtro_mes)
+    spark_mortes, tip_mortes = _preparar_sparkline_kpi(df_kpi_f, "total_mortes", usando_filtro_mes=usando_filtro_mes)
+    spark_post, tip_post = _preparar_sparkline_kpi(
+        df_kpi_f, "mortes_posteriores", den="total_mortes", usando_filtro_mes=usando_filtro_mes
+    )
+
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         kpi_box(
@@ -1431,8 +1587,9 @@ with tab_geral:
             accent="primary",
             delta=calc_delta(df_kpi_f, "total_acidentes", df_base=df_kpi_base),
             show_delta=True,
-            spark=df_kpi_f["total_acidentes"],
+            spark=spark_acid,
             spark_color=COLORS["primary"],
+            spark_tooltip=tip_acid,
         )
     with c2:
         kpi_box(
@@ -1444,8 +1601,9 @@ with tab_geral:
             accent="danger",
             delta=calc_delta(df_kpi_f, "graves_fatais", df_base=df_kpi_base),
             show_delta=True,
-            spark=df_kpi_f["graves_fatais"],
+            spark=spark_graves,
             spark_color=COLORS["danger"],
+            spark_tooltip=tip_graves,
         )
     with c3:
         kpi_box(
@@ -1457,8 +1615,9 @@ with tab_geral:
             accent="slate",
             delta=calc_delta(df_kpi_f, "total_mortes", df_base=df_kpi_base),
             show_delta=True,
-            spark=df_kpi_f["total_mortes"],
+            spark=spark_mortes,
             spark_color=COLORS["ink"],
+            spark_tooltip=tip_mortes,
         )
     with c4:
         kpi_box(
@@ -1471,15 +1630,15 @@ with tab_geral:
             delta=calc_delta(df_kpi_f, "mortes_posteriores", den="total_mortes", df_base=df_kpi_base),
             show_delta=True,
             delta_neutral=True,
-            spark=df_kpi_f["mortes_posteriores"],
+            spark=spark_post,
             spark_color=COLORS["amber"],
+            spark_tooltip=tip_post,
         )
 
     col_main, col_side = st.columns([2.25, 1])
 
     with col_main:
         with bordered_card():
-            usando_filtro_mes = bool(meses_sel) and len(meses_sel) < 12
 
             if usando_filtro_mes:
                 card_head(
@@ -1672,7 +1831,13 @@ with tab_geral:
         unsafe_allow_html=True,
     )
 
-    lentes_eda = ["Tipo de Sinistro", "Modais Envolvidos", "Regiões", "Anual & Sazonalidade"]
+    lentes_eda = [
+        "Tipo de Sinistro",
+        "Modais Envolvidos",
+        "Regiões",
+        "Anual & Sazonalidade",
+        "Clima & Precipitação",
+    ]
     with st.container(border=True):
         lente_sel = st.radio(
             "Dimensão exploratória",
@@ -1855,7 +2020,7 @@ with tab_geral:
                 df_tab_eda["Taxa Gravidade (%)"] = df_tab_eda["Taxa Gravidade (%)"].round(2)
                 show_df(df_tab_eda)
 
-    else:
+    elif lente_sel == "Anual & Sazonalidade":
         # Lente 4: Comparativo Anual & Sazonalidade Mensal (Jan-Dez)
         df_anual = (
             df_kpi_f.groupby("ano", as_index=False)
@@ -1995,6 +2160,244 @@ with tab_geral:
                 f'</div>',
                 unsafe_allow_html=True,
             )
+
+    else:
+        # Lente 5: Clima & Precipitação (ECMWF IFS ~9 km) — Exposição horária vs. Severidade e Motos
+        df_cl_f = df_eda_clima.copy()
+        if not df_cl_f.empty:
+            df_cl_f = df_cl_f[(df_cl_f["ano"] >= ano_ini) & (df_cl_f["ano"] <= ano_fim)]
+            if excluir_consolidacao and "is_em_consolidacao" in df_cl_f.columns:
+                df_cl_f = df_cl_f[~df_cl_f["is_em_consolidacao"]]
+            if meses_sel:
+                df_cl_f = df_cl_f[df_cl_f["mes_num"].isin(meses_sel)]
+
+        if df_cl_f.empty:
+            st.info(
+                "Dados climáticos exploratórios ainda não disponíveis em gold.eda_clima. "
+                "Execute 'python -m src.clima' e 'python -m src.gold'."
+            )
+        else:
+            # Exclui mai-jun/2024 (enchente) por padrão para não distorcer taxas de chuva forte
+            tem_ench_cl = "is_enchente_2024" in df_cl_f.columns and bool(df_cl_f["is_enchente_2024"].any())
+            if tem_ench_cl and bool((~df_cl_f["is_enchente_2024"]).any()):
+                df_cl_use = df_cl_f[~df_cl_f["is_enchente_2024"]].copy()
+                nota_ench = " • sem mai-jun/24"
+            else:
+                df_cl_use = df_cl_f.copy()
+                nota_ench = ""
+
+            df_cl_agg = (
+                df_cl_use.groupby(["ordem_clima", "condicao_clima"], as_index=False)
+                .agg(
+                    horas_clima=("horas_clima", "sum"),
+                    total_acidentes=("total_acidentes", "sum"),
+                    graves_fatais=("graves_fatais", "sum"),
+                    total_mortes=("total_mortes", "sum"),
+                    com_moto=("com_moto", "sum"),
+                    atropelamentos=("atropelamentos", "sum"),
+                )
+                .sort_values("ordem_clima")
+                .reset_index(drop=True)
+            )
+
+            total_horas_cl = max(int(df_cl_agg["horas_clima"].sum()), 1)
+            total_acid_cl = max(int(df_cl_agg["total_acidentes"].sum()), 1)
+            total_graves_cl = int(df_cl_agg["graves_fatais"].sum())
+            media_hora_cl = total_acid_cl / total_horas_cl
+            taxa_grav_cl = 100.0 * total_graves_cl / total_acid_cl
+
+            df_cl_agg["pct_horas"] = 100.0 * df_cl_agg["horas_clima"] / total_horas_cl
+            df_cl_agg["sinistros_por_hora"] = df_cl_agg["total_acidentes"] / df_cl_agg["horas_clima"].clip(lower=1)
+            df_cl_agg["pct_grave_fatal"] = (
+                100.0 * df_cl_agg["graves_fatais"] / df_cl_agg["total_acidentes"].clip(lower=1)
+            )
+            df_cl_agg["pct_moto"] = 100.0 * df_cl_agg["com_moto"] / df_cl_agg["total_acidentes"].clip(lower=1)
+
+            rotulos_curtos_cl = {
+                "Seco": "Seco",
+                "Pista molhada / Fraca": "Pista molhada / Fraca",
+                "Chuva moderada (2-5 mm/h)": "Chuva moderada<br>(2-5 mm/h)",
+                "Chuva forte (≥ 5 mm/h)": "Chuva forte<br>(≥ 5 mm/h)",
+            }
+            df_cl_agg["x_label"] = df_cl_agg["condicao_clima"].map(rotulos_curtos_cl).fillna(df_cl_agg["condicao_clima"])
+
+            row_seco_ref = df_cl_agg[df_cl_agg["ordem_clima"] == 1]
+            taxa_seco_ref = float(row_seco_ref["sinistros_por_hora"].iloc[0]) if not row_seco_ref.empty else 0.0
+
+            cl1, cl2 = st.columns(2)
+            with cl1:
+                with bordered_card():
+                    card_head(
+                        "Ocorrências médias por hora observada",
+                        f"Sinistros/hora reais (ECMWF IFS) • média: {fmt_dec(media_hora_cl, 2)}/h{nota_ench}",
+                    )
+                    max_fh_bar = float(df_cl_agg["sinistros_por_hora"].max() or 1.0)
+                    hover_freq_cl = []
+                    for row_cl in df_cl_agg.itertuples():
+                        if int(row_cl.ordem_clima) > 1 and taxa_seco_ref > 0:
+                            var_vs_seco = 100.0 * (row_cl.sinistros_por_hora / taxa_seco_ref - 1.0)
+                            sinal_var = "+" if var_vs_seco >= 0 else ""
+                            comp_seco = f" ({sinal_var}{fmt_dec(var_vs_seco, 0)}% vs. Seco)"
+                        else:
+                            comp_seco = ""
+                        hover_freq_cl.append(
+                            f"<b>{row_cl.condicao_clima}</b><br>"
+                            f"Taxa média: <b>{fmt_dec(row_cl.sinistros_por_hora, 2)} sinistros/hora</b>{comp_seco}<br>"
+                            f"Total no período: {fmt_int(row_cl.total_acidentes)} ocorrências<br>"
+                            f"Ocorrência do clima: {fmt_dec(row_cl.pct_horas, 1)}% do período"
+                        )
+                    fig_cl_freq = go.Figure(
+                        go.Bar(
+                            x=df_cl_agg["x_label"],
+                            y=df_cl_agg["sinistros_por_hora"],
+                            name="Sinistros / hora",
+                            marker=dict(
+                                color=df_cl_agg["sinistros_por_hora"],
+                                colorscale=["#93C5FD", "#3B82F6", "#1D4ED8"],
+                                cmin=0,
+                                cmax=max_fh_bar,
+                                showscale=False,
+                                line_width=0,
+                            ),
+                            text=[f"<b>{fmt_dec(v, 2)}/h</b>" for v in df_cl_agg["sinistros_por_hora"]],
+                            textposition="inside",
+                            insidetextanchor="end",
+                            textfont=dict(size=11.5, color="#FFFFFF"),
+                            hovertext=hover_freq_cl,
+                            hovertemplate="%{hovertext}<extra></extra>",
+                        )
+                    )
+                    fig_cl_freq.add_hline(
+                        y=media_hora_cl,
+                        line_dash="dash",
+                        line_color=COLORS["ink"],
+                        line_width=1.2,
+                    )
+                    max_fh = max(max_fh_bar, media_hora_cl)
+                    style_fig(fig_cl_freq, height=340, margin=dict(l=8, r=14, t=18, b=16))
+                    fig_cl_freq.update_layout(bargap=0.42, showlegend=False)
+                    fig_cl_freq.update_xaxes(type="category", showgrid=False)
+                    fig_cl_freq.update_yaxes(
+                        range=[0, max_fh * 1.18],
+                        ticksuffix="/h",
+                        showgrid=True,
+                        gridcolor="#F1F5F9",
+                    )
+                    show_chart(fig_cl_freq)
+
+            with cl2:
+                with bordered_card():
+                    card_head(
+                        "Taxa de gravidade por condição climática",
+                        f"% com vítima grave ou fatal • média do recorte: {fmt_dec(taxa_grav_cl, 1)}%",
+                    )
+                    max_g_bar = float(df_cl_agg["pct_grave_fatal"].max() or 1.0)
+                    hover_sev_cl = []
+                    for row_cl in df_cl_agg.itertuples():
+                        detalhe_ob = (
+                            f"sendo {fmt_int(row_cl.total_mortes)} óbito{'s' if int(row_cl.total_mortes) != 1 else ''}"
+                            if int(row_cl.total_mortes) > 0
+                            else "todas com feridos graves, sem óbitos"
+                        )
+                        hover_sev_cl.append(
+                            f"<b>{row_cl.condicao_clima}</b><br>"
+                            f"Gravidade: <b>{fmt_dec(row_cl.pct_grave_fatal, 2)}%</b><br>"
+                            f"Ocorrências graves ou fatais: {fmt_int(row_cl.graves_fatais)} de {fmt_int(row_cl.total_acidentes)} "
+                            f"({detalhe_ob})"
+                        )
+                    fig_cl_sev = go.Figure(
+                        go.Bar(
+                            x=df_cl_agg["x_label"],
+                            y=df_cl_agg["pct_grave_fatal"],
+                            name="Gravidade (%)",
+                            marker=dict(
+                                color=df_cl_agg["pct_grave_fatal"],
+                                colorscale=["#FDA4AF", "#F43F5E", "#BE123C"],
+                                cmin=0,
+                                cmax=max_g_bar,
+                                showscale=False,
+                                line_width=0,
+                            ),
+                            text=[f"<b>{fmt_dec(p, 1)}%</b>" for p in df_cl_agg["pct_grave_fatal"]],
+                            textposition="inside",
+                            insidetextanchor="end",
+                            textfont=dict(size=11.5, color="#FFFFFF"),
+                            hovertext=hover_sev_cl,
+                            hovertemplate="%{hovertext}<extra></extra>",
+                        )
+                    )
+                    fig_cl_sev.add_hline(
+                        y=taxa_grav_cl,
+                        line_dash="dash",
+                        line_color=COLORS["ink"],
+                        line_width=1.2,
+                    )
+                    max_g_cl = max(max_g_bar, taxa_grav_cl)
+                    style_fig(fig_cl_sev, height=340, margin=dict(l=8, r=14, t=18, b=16))
+                    fig_cl_sev.update_layout(bargap=0.42, showlegend=False)
+                    fig_cl_sev.update_xaxes(type="category", showgrid=False)
+                    fig_cl_sev.update_yaxes(
+                        ticksuffix="%",
+                        range=[0, max_g_cl * 1.18],
+                        showgrid=True,
+                        gridcolor="#F1F5F9",
+                    )
+                    show_chart(fig_cl_sev)
+
+            row_seco = df_cl_agg[df_cl_agg["ordem_clima"] == 1]
+            row_chuva = df_cl_agg[df_cl_agg["ordem_clima"] >= 3]
+            if not row_seco.empty and not row_chuva.empty:
+                r_s = row_seco.iloc[0]
+                r_c = row_chuva.iloc[-1]
+                st.markdown(
+                    f'<div class="context-bar" style="margin-top:0.5rem;">'
+                    f'  <div class="context-bar-text">'
+                    f'    <strong>Leitura do recorte ({periodo_str}):</strong> '
+                    f'    de <strong>{r_s["condicao_clima"]}</strong> para <strong>{r_c["condicao_clima"]}</strong>, '
+                    f'    a frequência varia de <strong>{fmt_dec(r_s["sinistros_por_hora"], 2)}/h</strong> para '
+                    f'    <strong>{fmt_dec(r_c["sinistros_por_hora"], 2)}/h</strong>, enquanto a gravidade bruta '
+                    f'    passa de <strong>{fmt_dec(r_s["pct_grave_fatal"], 1)}%</strong> para '
+                    f'    <strong>{fmt_dec(r_c["pct_grave_fatal"], 1)}%</strong>. '
+                    f'    Como a base não possui contagem de fluxo viário, parte dessa queda na severidade bruta '
+                    f'    reflete menor circulação de usuários mais vulneráveis sob chuva '
+                    f'    (ex.: participação de motocicletas recua de {fmt_dec(r_s["pct_moto"], 1)}% para '
+                    f'    {fmt_dec(r_c["pct_moto"], 1)}%), e não menor perigo em pista molhada.'
+                    f'  </div>'
+                    f'</div>',
+                    unsafe_allow_html=True,
+                )
+
+            with st.expander("Tabela resumo - Clima & Precipitação (números completos)", expanded=False):
+                df_tab_cl = df_cl_agg[
+                    [
+                        "condicao_clima",
+                        "horas_clima",
+                        "pct_horas",
+                        "total_acidentes",
+                        "sinistros_por_hora",
+                        "graves_fatais",
+                        "pct_grave_fatal",
+                        "total_mortes",
+                        "pct_moto",
+                    ]
+                ].rename(
+                    columns={
+                        "condicao_clima": "Condição Climática",
+                        "horas_clima": "Horas Observadas",
+                        "pct_horas": "% do Tempo",
+                        "total_acidentes": "Ocorrências",
+                        "sinistros_por_hora": "Sinistros/h",
+                        "graves_fatais": "Graves/Fatais",
+                        "pct_grave_fatal": "Taxa Gravidade (%)",
+                        "total_mortes": "Óbitos",
+                        "pct_moto": "% c/ Moto",
+                    }
+                )
+                df_tab_cl["% do Tempo"] = df_tab_cl["% do Tempo"].round(1)
+                df_tab_cl["Sinistros/h"] = df_tab_cl["Sinistros/h"].round(2)
+                df_tab_cl["Taxa Gravidade (%)"] = df_tab_cl["Taxa Gravidade (%)"].round(2)
+                df_tab_cl["% c/ Moto"] = df_tab_cl["% c/ Moto"].round(1)
+                show_df(df_tab_cl)
 
 # ------------------------------------------------------------------------------
 # ABA 2 - FATORES DE RISCO (REGRESSÃO LOGÍSTICA / ODDS RATIOS)
@@ -2706,40 +3109,40 @@ with tab_fatores:
                 '    <strong>20% de cenários de maior risco concentraram 66% dos sinistros graves e fatais</strong>).'
                 '  </div>'
                 '  <div class="meth-grid">'
-                '    <div class="meth-card accent-danger">'
+                '    <div class="meth-card">'
                 '      <div class="meth-card-head">'
                 '        <span class="meth-card-title">Escalas e Blitz</span>'
-                '        <span class="meth-tag red">Operação</span>'
+                '        <span class="meth-tag">Operação</span>'
                 '      </div>'
                 '      <div class="meth-card-desc">'
                 '        Concentra fluidez no horário comercial (07h-18h) e antecipa blitz de velocidade, alcoolemia e motos '
                 '        para as <span class="meth-pill">19h-23h</span> e fins de semana.'
                 '      </div>'
                 '    </div>'
-                '    <div class="meth-card accent-amber">'
+                '    <div class="meth-card accent-slate">'
                 '      <div class="meth-card-head">'
                 '        <span class="meth-card-title">Prontidão de Emergência</span>'
-                '        <span class="meth-tag amber">Resposta</span>'
+                '        <span class="meth-tag slate">Resposta</span>'
                 '      </div>'
                 '      <div class="meth-card-desc">'
                 '        Perfis de ~30% (ex.: moto à noite) sinalizam ~3 traumas graves a cada 10 ocorrências, apoiando o '
                 '        posicionamento prévio de equipes e viaturas.'
                 '      </div>'
                 '    </div>'
-                '    <div class="meth-card">'
+                '    <div class="meth-card accent-good">'
                 '      <div class="meth-card-head">'
                 '        <span class="meth-card-title">Obras e Orçamento</span>'
-                '        <span class="meth-tag">Engenharia</span>'
+                '        <span class="meth-tag green">Engenharia</span>'
                 '      </div>'
                 '      <div class="meth-card-desc">'
                 '        Fornece lastro técnico auditado para notas técnicas, radares, iluminação e travessias elevadas '
                 '        nos perfis e regiões de maior letalidade.'
                 '      </div>'
                 '    </div>'
-                '    <div class="meth-card accent-slate">'
+                '    <div class="meth-card accent-danger">'
                 '      <div class="meth-card-head">'
                 '        <span class="meth-card-title">Campanhas Direcionadas</span>'
-                '        <span class="meth-tag slate">Educação</span>'
+                '        <span class="meth-tag red">Educação</span>'
                 '      </div>'
                 '      <div class="meth-card-desc">'
                 '        Troca ações genéricas por foco direto nos cenários de maior gravidade real '
@@ -2780,10 +3183,10 @@ with tab_fatores:
                 f'  </div>'
                 f'  <div class="meth-subtitle first">1. Como interpretar o Forest Plot e o Simulador</div>'
                 f'  <div class="meth-grid">'
-                f'    <div class="meth-card accent-danger">'
+                f'    <div class="meth-card">'
                 f'      <div class="meth-card-head">'
                 f'        <span class="meth-card-title">OR, Efeito Marginal (AME) e PAF</span>'
-                f'        <span class="meth-tag red">Magnitude</span>'
+                f'        <span class="meth-tag">Magnitude</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
                 f'        O <span class="meth-pill">OR</span> mede a razão de chances p/(1-p); o '
@@ -2792,10 +3195,10 @@ with tab_fatores:
                 f'        mostrar o peso real de cada fator nos graves/fatais da cidade (fatores se sobrepõem e não somam 100%).'
                 f'      </div>'
                 f'    </div>'
-                f'    <div class="meth-card">'
+                f'    <div class="meth-card accent-slate">'
                 f'      <div class="meth-card-head">'
                 f'        <span class="meth-card-title">Efeito isolado (ceteris paribus)</span>'
-                f'        <span class="meth-tag">Controle</span>'
+                f'        <span class="meth-tag slate">Controle</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
                 f'        Cada fator é medido comparando acidentes equivalentes em tipo, veículos, horário, dia, região e ano. '
@@ -2803,10 +3206,10 @@ with tab_fatores:
                 f'        apenas que não adiciona risco extra além das demais variáveis.'
                 f'      </div>'
                 f'    </div>'
-                f'    <div class="meth-card accent-amber">'
+                f'    <div class="meth-card accent-good">'
                 f'      <div class="meth-card-head">'
                 f'        <span class="meth-card-title">Largura da barra (IC 95%)</span>'
-                f'        <span class="meth-tag amber">Incerteza</span>'
+                f'        <span class="meth-tag green">Incerteza</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
                 f'        As barras horizontais e o <span class="meth-pill">IC 95%</span> do Simulador usam erros-padrão '
@@ -2814,10 +3217,10 @@ with tab_fatores:
                 f'        (como <span class="meth-pill">Patinete</span>) exibem faixas mais largas, refletindo maior incerteza.'
                 f'      </div>'
                 f'    </div>'
-                f'    <div class="meth-card accent-slate">'
+                f'    <div class="meth-card accent-danger">'
                 f'      <div class="meth-card-head">'
                 f'        <span class="meth-card-title">Estatística Inferencial</span>'
-                f'        <span class="meth-tag slate">Validado OOT</span>'
+                f'        <span class="meth-tag red">Validado OOT</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
                 f'        Modelo estatístico para explicar fatores e estratificar perfis de risco - não um classificador de '
@@ -2844,30 +3247,30 @@ with tab_fatores:
                 f'        erros-padrão estáveis e comparação intuitiva frente a atropelamentos e quedas.'
                 f'      </div>'
                 f'    </div>'
-                f'    <div class="meth-card">'
+                f'    <div class="meth-card accent-slate">'
                 f'      <div class="meth-card-head">'
                 f'        <span class="meth-card-title">Tarde/Pico (12h-18h)</span>'
-                f'        <span class="meth-tag">Turno</span>'
+                f'        <span class="meth-tag slate">Turno</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
                 f'        Concentra o maior volume diurno e o pico de congestionamento, destacando com clareza '
                 f'        o salto de severidade na Noite (19h-23h) e na Madrugada (00h-05h).'
                 f'      </div>'
                 f'    </div>'
-                f'    <div class="meth-card">'
+                f'    <div class="meth-card accent-good">'
                 f'      <div class="meth-card-head">'
                 f'        <span class="meth-card-title">Centro</span>'
-                f'        <span class="meth-tag">Região</span>'
+                f'        <span class="meth-tag green">Região</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
                 f'        Âncora geográfica de tráfego denso e menor velocidade média, permitindo medir o risco '
                 f'        extra de corredores periféricos como a Zona Sul.'
                 f'      </div>'
                 f'    </div>'
-                f'    <div class="meth-card">'
+                f'    <div class="meth-card accent-danger">'
                 f'      <div class="meth-card-head">'
                 f'        <span class="meth-card-title">Automóvel</span>'
-                f'        <span class="meth-tag">Simulador</span>'
+                f'        <span class="meth-tag red">Simulador</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
                 f'        Entra como variável própria no modelo (efeito neutro de 1,00x) e serve de cenário-base '
@@ -2880,7 +3283,11 @@ with tab_fatores:
                 f'    (ROC-AUC, PR-AUC) nem a gravidade esperada (%) no simulador - muda apenas o ponto zero (1,0x) da régua de comparação.<br>'
                 f'    <strong>Auditoria de dados (2025):</strong> a partir de 2025 houve mudança de critério de tipificação '
                 f'    na EPTC entre <em>Colisão</em> (mais sinistros leves) e <em>Abalroamento</em> (maior concentração de graves), '
-                f'    monitorada no histórico de execuções abaixo.'
+                f'    monitorada no histórico de execuções abaixo.<br>'
+                f'    <strong>Variáveis climáticas (teste de robustez):</strong> precipitação horária (ECMWF IFS ~9 km) e '
+                f'    luminosidade astronômica foram testadas fora do tempo (2021-2025 → 2026) e mantidas fora da especificação '
+                f'    oficial por parcimônia - sem ganho preditivo relevante (PR-AUC e Brier estáveis, piora de BIC e variação '
+                f'    &lt; 0,4% nos fatores principais), permanecendo como lente exploratória na <em>Visão Geral</em>.'
                 f'  </div>'
                 f'  <div class="meth-subtitle">3. Selo de Auditoria do Modelo Atual</div>'
                 f'  <div class="meth-strip">'
@@ -3319,10 +3726,10 @@ with tab_corredores:
                 f'        maior o peso de sua própria taxa.'
                 f'      </div>'
                 f'    </div>'
-                f'    <div class="meth-card accent-danger">'
+                f'    <div class="meth-card accent-slate">'
                 f'      <div class="meth-card-head">'
                 f'        <span class="meth-card-title">Risco mínimo confirmado (Ordenação)</span>'
-                f'        <span class="meth-tag red">Critério</span>'
+                f'        <span class="meth-tag slate">Critério</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
                 f'        Corresponde ao limite inferior do intervalo de credibilidade de 95% (97,5% de confiança de que o risco '
@@ -3330,10 +3737,10 @@ with tab_corredores:
                 f'        suficiente de evidências.'
                 f'      </div>'
                 f'    </div>'
-                f'    <div class="meth-card accent-amber">'
+                f'    <div class="meth-card accent-good">'
                 f'      <div class="meth-card-head">'
                 f'        <span class="meth-card-title">Faixas de Prioridade</span>'
-                f'        <span class="meth-tag amber">Decisão</span>'
+                f'        <span class="meth-tag green">Decisão</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
                 f'        <span class="meth-pill">Prioridade Alta</span> marca vias cujo risco mínimo confirmado supera a '
@@ -3341,10 +3748,10 @@ with tab_corredores:
                 f'        ou ainda com amostra em consolidação, e <span class="meth-pill">Baixa Severidade</span> fica abaixo.'
                 f'      </div>'
                 f'    </div>'
-                f'    <div class="meth-card accent-slate">'
+                f'    <div class="meth-card accent-danger">'
                 f'      <div class="meth-card-head">'
                 f'        <span class="meth-card-title">Evidência Histórica</span>'
-                f'        <span class="meth-tag slate">Volume</span>'
+                f'        <span class="meth-tag red">Volume</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
                 f'        Traduz o peso dos dados próprios da via na estimativa final: '

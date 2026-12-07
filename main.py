@@ -4,6 +4,7 @@ import logging
 import requests
 from sqlalchemy import text
 
+from src.clima import executar_carga_clima
 from src.config import ALERT_WEBHOOK_URL
 from src.extract import executar_extracao
 from src.fatores_risco_logit import executar_fatores_risco_logit
@@ -111,6 +112,17 @@ def executar_pipeline(forcar: bool = False) -> None:
 
         etapa = "Carga PostgreSQL (Silver)"
         executar_carga()
+
+        etapa = "Carga Clima Horário (Silver)"
+        try:
+            executar_carga_clima()
+        except Exception as exc_clima:
+            logger.warning(
+                "Falha ao atualizar silver.dim_clima_horario via Open-Meteo (%s: %s). "
+                "Prosseguindo com o histórico climático já armazenado no banco.",
+                type(exc_clima).__name__,
+                exc_clima,
+            )
 
         etapa = "Construção da Camada Gold"
         build_gold()

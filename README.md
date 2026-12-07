@@ -79,6 +79,10 @@ Para apoiar tanto a análise técnica quanto a priorização de orçamento, o mo
 
 **Choque externo (enchente de 2024).** Em maio e junho de 2024, o volume mensal despencou, mas a taxa de gravidade atingiu o pico da série. Uma hipótese plausível é o efeito de vias arteriais operando sob desvio e com menor fluidez.
 
+**Teste de robustez — Clima horário e luminosidade (`notebooks/04_clima_precipitacao.ipynb`).** A base consolidada foi cruzada com precipitação e luminosidade astronômica horária em 5 células espaciais (~9 km, `ECMWF IFS`, 99,0% de cobertura) para testar possíveis confundidores:
+- **Gravidade:** adicionar chuva não melhorou o `BIC` nem a validação fora do tempo (`PR-AUC OOT 0,2688 → 0,2698`), e os ORs centrais variaram menos de **0,37%** — confirmando a robustez do modelo oficial enxuto. O efeito aparente de escuridão solar (`is_escuro`) nos 4 turnos também caiu para não significativo ao fixar a hora exata do relógio nas janelas de crepúsculo (`OR 1,11x`, `p = 0,098`).
+- **Mudança de exposição (base para EDA):** em modelo Poisson horário (50.400 horas, clusterizado por dia), horas com chuva moderada a forte apresentaram queda de **-22,5% a -32,8%** nos sinistros envolvendo **motocicletas/hora**, explicando por que a severidade bruta cai de 7,25% (seco) para ~5,5% (chuva). Por isso, os dados climáticos permanecem no pipeline para **análise exploratória**, sem poluir o modelo inferencial.
+
 ### 3. O efeito das 18h e a janela crítica de fiscalização
 
 - O pico diário de acidentes ocorre às **18h** (6.635 sinistros), mas com gravidade moderada (**7,87%**), típica de colisões leves em horário de congestionamento.
@@ -127,7 +131,7 @@ O arquivo `app.py` consome a camada analítica Gold no **Neon PostgreSQL**, exib
 
 | Aba | Pergunta | Conteúdo |
 | :--- | :--- | :--- |
-| **Visão Geral** | O quê | KPIs com variação anual ajustada (YTD vs. YTD), tendência mensal de volume vs. gravidade, alerta da enchente de 2024, proporção de óbitos no local vs. até 30 dias, **Escada de Severidade** e **Raio-X Exploratório** sob demanda (4 lentes: Tipo, Modais, Regiões e Anual/Sazonalidade). |
+| **Visão Geral** | O quê | KPIs com variação anual ajustada (YTD vs. YTD), tendência mensal de volume vs. gravidade, alerta da enchente de 2024, proporção de óbitos no local vs. até 30 dias, **Escada de Severidade** e **Raio-X Exploratório** sob demanda (5 lentes: Tipo, Modais, Regiões, Anual/Sazonalidade e **Clima & Precipitação**). |
 | **Fatores de Risco** | Por quê | Gráfico interativo com alternância entre **Odds Ratio (OR)**, **Efeito Marginal (AME em p.p.)** e **Impacto na Cidade (PAF %)**; **Simulador de Perfil de Risco com IC 95%** (via matriz de covariância clusterizada); guia de **Aplicação Prática** e **Monitoramento do Modelo** (histórico de execuções). |
 | **Corredores Prioritários** | Onde | Alternância entre risco real confirmado (Empirical Bayes) e volume absoluto, mapa interativo e busca por qualquer logradouro. |
 | **Horários de Ação** | Quando | Curva horária e mapas de calor (dia da semana x hora), separando volume de gravidade. |
@@ -139,18 +143,18 @@ O pipeline segue a **arquitetura Medallion (Bronze → Silver → Gold → Model
 
 - **Idempotência e rastreabilidade:** validação de contrato de schema na entrada, detecção de mudança por hash `SHA-256` e snapshots históricos compactados (`.gz`);
 - **Integridade transacional:** carga atômica no PostgreSQL com proteção contra encolhimento abrupto de volume (bloqueia se a nova base tiver < 95% das linhas existentes);
-- **Enriquecimento externo:** carga idempotente de feriados oficiais de Porto Alegre (IBGE `4314902`) via Feriados API em `silver.dim_feriados`;
+- **Enriquecimento externo:** carga idempotente de feriados oficiais de Porto Alegre (IBGE `4314902`) via Feriados API em `silver.dim_feriados`, e precipitação/clima horário via Open-Meteo (`ECMWF IFS` ~9 km em 5 pontos espaciais) em `silver.dim_clima_horario`, integrados à `gold.abt_acidentes` por coordenada mais próxima com *fallback* regional;
 - **Quality Gates estatísticos e observabilidade:** travas de convergência MLE, `ROC-AUC` mínimo, finitude de `OR`/`AME`/`PAF`, histórico de métricas em `gold.historico_metricas_logit` e alertas automáticos de falha via webhook (Discord/Slack).
 
 ```text
-Dados Abertos EPTC (CSV)            Feriados API (Porto Alegre - IBGE 4314902)
-        │                                            │
-        ▼                                            ▼
-GitHub Actions / main.py                    src/feriados.py (carga idempotente)
-        │                                            │
+Dados Abertos EPTC (CSV)        Feriados API (IBGE 4314902) / Open-Meteo (ECMWF IFS ~9 km)
+        │                                                │
+        ▼                                                ▼
+GitHub Actions / main.py                 src/feriados.py + src/clima.py (carga incremental)
+        │                                                │
         ├── 1. Extração e snapshots   (src/extract.py -> Bronze)
-        ├── 2. Padronização e carga   (src/transform.py -> src/load.py -> Silver) ◄─┘
-        ├── 3. Camada analítica Gold  (src/gold.py -> KPIs, ABT e EDA)
+        ├── 2. Padronização e carga   (src/transform.py -> src/load.py -> Silver) ◄──────┘
+        ├── 3. Camada analítica Gold  (src/gold.py -> KPIs, ABT com clima/feriados e EDA)
         └── 4. Modelos estatísticos   (src/model_empirical_bayes.py e src/fatores_risco_logit.py)
         │                             └─ gera OR, AME, PAF, matriz de covariância e histórico
         ▼
@@ -164,14 +168,16 @@ Neon PostgreSQL ──► Painel executivo interativo (Streamlit + Plotly)
 ├── notebooks/
 │   ├── 01_eda.ipynb                  # Diagnóstico exploratório e regras de negócio
 │   ├── 02_empirical_bayes.ipynb      # Modelagem espacial Empirical Bayes
-│   └── 03_regressao_logistica.ipynb  # Seleção temporal e fatores de risco (Odds Ratios)
+│   ├── 03_regressao_logistica.ipynb  # Seleção temporal e fatores de risco (Odds Ratios)
+│   └── 04_clima_precipitacao.ipynb   # Teste de robustez: chuva horária, frequência e luminosidade
 ├── src/
 │   ├── config.py                     # Configurações, URLs e variáveis de ambiente
 │   ├── extract.py                    # Ingestão dos dados abertos da EPTC + snapshots
 │   ├── transform.py                  # Limpeza, padronização e validações cruzadas
 │   ├── load.py                       # Carga transacional Silver com trava de volume
 │   ├── feriados.py                   # Carga idempotente de silver.dim_feriados (Feriados API)
-│   ├── gold.py                       # Indicadores executivos, ABT e tabelas de EDA
+│   ├── clima.py                      # Carga incremental Open-Meteo ~9 km (silver.dim_clima_horario)
+│   ├── gold.py                       # Indicadores executivos, ABT (com clima/feriados) e EDA
 │   ├── model_empirical_bayes.py      # Ranking conservador de vias críticas (Beta-Binomial)
 │   └── fatores_risco_logit.py        # Regressão Logística clusterizada (OR, AME, PAF e Cov)
 ├── main.py                           # Orquestrador ponta a ponta + alertas via webhook
@@ -209,10 +215,11 @@ FERIADOS_API_TOKEN=seu_token_aqui
 ALERT_WEBHOOK_URL=https://...
 ```
 
-**3. Popule feriados (opcional), execute o pipeline e inicie o painel**
+**3. Popule feriados/clima, execute o pipeline e inicie o painel**
 
 ```bash
 python -m src.feriados         # opcional: carrega feriados oficiais de Porto Alegre (1x por ano)
+python -m src.clima            # carrega precipitação/clima horário (~9 km, também roda via main.py)
 python main.py --forcar        # executa Bronze -> Silver -> Gold -> Modelos
 streamlit run app.py           # inicia o painel executivo
 ```
@@ -221,7 +228,7 @@ streamlit run app.py           # inicia o painel executivo
 
 - **Associação vs. causalidade:** os resultados descrevem associações estatísticas, não causalidade estrita. Os *Odds Ratios* comparam chances ($p/(1-p)$) entre acidentes equivalentes, e não devem ser lidos diretamente como multiplicadores de probabilidade.
 - **Leitura correta do PAF:** os percentuais de PAF **não somam 100%** porque múltiplos fatores coexistem no mesmo sinistro (ex.: moto + noite + Zona Sul). Além disso, como a base registra sinistros ocorridos (sem denominador de fluxo viário), o PAF estima a fração atribuível ao **excesso de severidade condicional ao sinistro**, e não uma promessa literal de eliminação causal de ocorrências.
-- **Variáveis ausentes no boletim:** o registro oficial da EPTC não inclui velocidade nem alcoolemia, fatores centrais para a gravidade que ficam fora do modelo e são parcialmente absorvidos por *proxies* como turno noturno e região.
+- **Variáveis ausentes no boletim e exposição viária:** o registro oficial da EPTC não inclui velocidade, alcoolemia nem contagem de fluxo de veículos/hora (VMD). Fatores de velocidade/álcool ficam parcialmente absorvidos por *proxies* como turno noturno e região, e análises climáticas refletem conjuntamente condições da pista e mudança de exposição modal (ex.: menor circulação de motos na chuva).
 - **Janela de consolidação (60 dias):** os indicadores mais recentes estão sujeitos a revisão até a consolidação hospitalar e do IML (regra dos 30 dias para óbitos posteriores).
 - **Auditoria de dados (2025):** a partir de 2025 houve mudança de critério de tipificação na EPTC entre *Colisão* (maior proporção de sinistros leves) e *Abalroamento* (maior concentração de graves), monitorada continuamente na tabela `gold.historico_metricas_logit`.
 - **Qualidade espacial:** a análise de corredores depende do preenchimento padronizado do logradouro no boletim.
