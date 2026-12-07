@@ -180,8 +180,14 @@ Neon PostgreSQL ──► Painel executivo interativo (Streamlit + Plotly)
 │   ├── gold.py                       # Indicadores executivos, ABT (com clima/feriados) e EDA
 │   ├── model_empirical_bayes.py      # Ranking conservador de vias críticas (Beta-Binomial)
 │   └── fatores_risco_logit.py        # Regressão Logística clusterizada (OR, AME, PAF e Cov)
+├── ui/
+│   ├── theme.py                      # Design tokens, paletas e folha de estilos do painel
+│   ├── formatters.py                 # Formatação pt-BR, logradouros e cálculos de variação YoY
+│   ├── components.py                 # Cards KPI, sparklines SVG, gráficos estilizados e mapas
+│   ├── data.py                       # Conexão Neon PostgreSQL e carga cacheada da camada Gold
+│   └── tabs/                         # Módulos independentes para cada uma das 5 abas executivas
 ├── main.py                           # Orquestrador ponta a ponta + alertas via webhook
-├── app.py                            # Painel executivo em Streamlit
+├── app.py                            # Entrypoint do painel executivo em Streamlit
 └── requirements.txt                  # Dependências do projeto
 ```
 
