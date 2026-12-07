@@ -1,11 +1,25 @@
+# Dados e ETL
+numpy
 pandas
 pyarrow
 requests
+urllib3
+python-dotenv
+tzdata
+
+# Banco de Dados (Neon PostgreSQL)
 sqlalchemy
 psycopg[binary]
-python-dotenv
-streamlit
-plotly
+
+# Modelagem Estatística e Validação
 scipy
 statsmodels
 scikit-learn
+
+# Painel Executivo
+streamlit
+plotly
+
+# Notebooks e Gráficos Exploratórios
+matplotlib
+seaborn

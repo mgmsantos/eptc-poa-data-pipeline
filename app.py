@@ -352,7 +352,7 @@ st.markdown(
 
         /* ---------- Seção Metodológica Padronizada ---------- */
         .meth-wrap {
-            padding: 0.2rem 0.1rem 0.35rem 0.1rem;
+            padding: 0.45rem 0.55rem 0.95rem 0.55rem;
         }
         .meth-lead {
             font-size: 0.83rem;
@@ -449,14 +449,14 @@ st.markdown(
         .meth-strip {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 0.65rem;
-            margin-top: 0.4rem;
+            gap: 0.85rem;
+            margin: 0.65rem 0 0.25rem 0;
         }
         .meth-stat {
-            background: var(--surface);
+            background: #F8FAFC;
             border: 1px solid var(--border);
-            border-radius: 9px;
-            padding: 0.65rem 0.8rem;
+            border-radius: 10px;
+            padding: 0.85rem 1rem;
         }
         .meth-stat-label {
             font-size: 0.7rem;
@@ -1191,6 +1191,14 @@ def load_gold_data():
         df_logit_hist = pd.DataFrame()
 
     try:
+        df_logit_cov = _read_sql_safe(
+            "SELECT termo_i, termo_j, cov FROM gold.fatores_risco_logit_cov;",
+            engine,
+        )
+    except Exception:
+        df_logit_cov = pd.DataFrame()
+
+    try:
         df_eda = _read_sql_safe("SELECT * FROM gold.eda_dimensoes;", engine)
         if not df_eda.empty:
             df_eda["ano"] = df_eda["ano"].astype(int)
@@ -1201,10 +1209,10 @@ def load_gold_data():
     df_kpi["mes"] = pd.to_datetime(df_kpi["mes"])
     df_kpi["ano"] = df_kpi["mes"].dt.year.astype(int)
     df_kpi["mes_num"] = df_kpi["mes"].dt.month.astype(int)
-    return df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist, df_eda
+    return df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist, df_logit_cov, df_eda
 
 
-df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist, df_eda = load_gold_data()
+df_kpi, df_hora, df_vias, df_vit, df_eb, df_logit, df_logit_hist, df_logit_cov, df_eda = load_gold_data()
 
 # ==============================================================================
 # BARRA LATERAL (FILTROS, CONTEXTO E AUTORIA)
@@ -2066,9 +2074,9 @@ with tab_fatores:
                 kpi_box(
                     "Tipo Mais Severo",
                     top_tipo["rotulo_curto"],
-                    pill=f"{fmt_dec(top_tipo['odds_ratio'], 1)}x chance",
+                    pill=f"{fmt_dec(top_tipo['odds_ratio'], 1)}x",
                     pill_class="pill-red",
-                    sub=f"vs. {ref_tipo_kpi}",
+                    sub=f"chances (OR) vs. {ref_tipo_kpi}",
                     accent="danger",
                     text_value=True,
                 )
@@ -2081,9 +2089,9 @@ with tab_fatores:
                 kpi_box(
                     "Modal Mais Vulnerável",
                     top_modal["rotulo_curto"],
-                    pill=f"{fmt_dec(top_modal['odds_ratio'], 1)}x chance",
+                    pill=f"{fmt_dec(top_modal['odds_ratio'], 1)}x",
                     pill_class="pill-red",
-                    sub=f"vs. sem {nome_modal_curto}",
+                    sub=f"chances (OR) vs. sem {nome_modal_curto}",
                     accent="amber",
                     text_value=True,
                 )
@@ -2094,9 +2102,9 @@ with tab_fatores:
                 kpi_box(
                     "Janela Mais Severa",
                     top_temp["rotulo_curto"],
-                    pill=f"{fmt_dec(top_temp['odds_ratio'], 1)}x chance",
+                    pill=f"{fmt_dec(top_temp['odds_ratio'], 1)}x",
                     pill_class="pill-red",
-                    sub=f"vs. {ref_temp_kpi}",
+                    sub=f"chances (OR) vs. {ref_temp_kpi}",
                     accent="slate",
                     text_value=True,
                 )
@@ -2111,16 +2119,24 @@ with tab_fatores:
                 kpi_box(
                     "Região Mais Severa",
                     reg_kpi_label,
-                    pill=f"{fmt_dec(top_reg['odds_ratio'], 1)}x chance",
+                    pill=f"{fmt_dec(top_reg['odds_ratio'], 1)}x",
                     pill_class="pill-amber",
-                    sub=f"vs. {ref_reg_kpi}",
+                    sub=f"chances (OR) vs. {ref_reg_kpi}",
                     accent="primary",
                     text_value=True,
                 )
 
+        tem_ame = {"ame_pp", "ame_ic_inf_pp", "ame_ic_sup_pp"}.issubset(df_mod.columns)
+        tem_paf = {"paf_pct", "casos_atribuiveis", "prevalencia_fator_pct"}.issubset(df_mod.columns)
+
         # ---------- Controles do Forest Plot ----------
         with st.container(border=True):
-            fc1, fc2 = st.columns([2.2, 1])
+            if tem_ame or tem_paf:
+                fc1, fc2, fc3 = st.columns([1.6, 1.6, 0.85])
+            else:
+                fc1, fc3 = st.columns([2.2, 1])
+                fc2 = None
+
             with fc1:
                 grupos_disp = ["Todos"] + [
                     str(g) for g in ["Tipo de Sinistro", "Modal", "Temporal", "Região"]
@@ -2128,14 +2144,31 @@ with tab_fatores:
                 ]
                 grupo_label_map = {"Tipo de Sinistro": "Tipo de Acidente"}
                 grupo_sel = st.radio(
-                    "Dimensão de risco no Forest Plot",
+                    "Dimensão de risco",
                     options=grupos_disp,
                     format_func=lambda g: grupo_label_map.get(g, g),
                     horizontal=True,
                 )
-            with fc2:
+
+            if fc2 is not None:
+                op_metricas = ["Odds Ratio (OR)"]
+                if tem_ame:
+                    op_metricas.append("Efeito Marginal (p.p.)")
+                if tem_paf:
+                    op_metricas.append("Impacto na Cidade (PAF %)")
+                with fc2:
+                    metrica_fp = st.radio(
+                        "Métrica do gráfico",
+                        options=op_metricas,
+                        horizontal=True,
+                        key="metrica_forest_plot",
+                    )
+            else:
+                metrica_fp = "Odds Ratio (OR)"
+
+            with fc3:
                 apenas_sig = st.toggle(
-                    "Ocultar fatores neutros (p ≥ 0,05)",
+                    "Ocultar neutros (p ≥ 0,05)",
                     value=False,
                     help="Exibe apenas fatores com impacto estatisticamente confirmado.",
                 )
@@ -2144,20 +2177,38 @@ with tab_fatores:
 
         # ---------- Forest Plot (esq) + Simulador de Cenário (dir) ----------
         col_fp, col_sim = st.columns([1.45, 1])
+        modo_ame = tem_ame and ("Marginal" in metrica_fp)
+        modo_paf = tem_paf and ("PAF" in metrica_fp)
 
         with col_fp:
             with bordered_card():
-                card_head(
-                    "Impacto isolado de cada fator (Odds Ratios)",
-                    "Linha tracejada (1,0x) = referência • Intervalo de confiança de 95% em escala logarítmica",
-                )
+                if modo_paf:
+                    card_head(
+                        "Impacto populacional na cidade (PAF %)",
+                        "Fração de graves/fatais associada ao risco extra do fator • fatores se sobrepõem (não somam 100%)",
+                    )
+                elif modo_ame:
+                    card_head(
+                        "Efeito marginal médio de cada fator (p.p.)",
+                        "Variação média na probabilidade de gravidade (diferença discreta) • IC 95% clusterizado",
+                    )
+                else:
+                    card_head(
+                        "Impacto isolado de cada fator (Odds Ratios)",
+                        "OR = razão de chances p/(1-p), não multiplicador direto de probabilidade • IC 95% em escala log",
+                    )
 
                 df_fp = df_mod.copy()
                 if grupo_sel != "Todos":
                     df_fp = df_fp[df_fp["grupo"] == grupo_sel]
-                if apenas_sig:
-                    df_fp = df_fp[df_fp["significativo"]]
-                df_fp = df_fp.sort_values("odds_ratio", ascending=True).reset_index(drop=True)
+                if modo_paf:
+                    df_fp = df_fp[(df_fp["significativo"]) & (df_fp["paf_pct"] > 0)].copy()
+                    col_ord_fp = "paf_pct"
+                else:
+                    if apenas_sig:
+                        df_fp = df_fp[df_fp["significativo"]]
+                    col_ord_fp = "ame_pp" if modo_ame else "odds_ratio"
+                df_fp = df_fp.sort_values(col_ord_fp, ascending=True).reset_index(drop=True)
                 df_fp["grupo_label"] = df_fp["grupo"].replace(grupo_label_map)
 
                 if df_fp.empty:
@@ -2169,87 +2220,219 @@ with tab_fatores:
                         "Neutro (não significativo)": COLORS["faint"],
                     }
 
-                    log_min = np.log10(max(0.18, float(df_fp["ic_inf"].min()) * 0.82))
-                    log_max_data = np.log10(max(1.35, float(df_fp["ic_sup"].max())))
-                    log_span = max(0.55, log_max_data - log_min)
-                    log_right = log_max_data + log_span * 0.44
-
                     fig_fp = go.Figure()
 
-                    fig_fp.add_vline(
-                        x=1.0,
-                        line_dash="dash",
-                        line_color=COLORS["ink"],
-                        line_width=1.25,
-                    )
-
-                    for direcao_nome, cor in mapa_cores.items():
-                        sub = df_fp[df_fp["direcao"] == direcao_nome]
-                        if sub.empty:
-                            continue
+                    if modo_paf:
+                        max_paf = max(10.0, float(df_fp["paf_pct"].max()))
                         fig_fp.add_trace(
-                            go.Scatter(
-                                x=sub["odds_ratio"],
-                                y=sub["fator"],
-                                mode="markers",
-                                name=direcao_nome,
-                                marker=dict(color=cor, size=9, line=dict(color="#FFFFFF", width=1.2)),
-                                error_x=dict(
-                                    type="data",
-                                    symmetric=False,
-                                    array=(sub["ic_sup"] - sub["odds_ratio"]).values,
-                                    arrayminus=(sub["odds_ratio"] - sub["ic_inf"]).values,
-                                    color=cor,
-                                    thickness=2.2,
-                                    width=0,
+                            go.Bar(
+                                x=df_fp["paf_pct"],
+                                y=df_fp["fator"],
+                                orientation="h",
+                                marker=dict(
+                                    color=df_fp["paf_pct"],
+                                    colorscale=SCALE_RED,
+                                    showscale=False,
+                                    line_width=0,
                                 ),
-                                customdata=sub[
-                                    ["ic_inf", "ic_sup", "efeito_pct", "p_valor", "grupo_label"]
+                                text=[
+                                    f"<b>{fmt_dec(p, 1)}%</b> (~{fmt_int(c)} casos)"
+                                    for p, c in zip(df_fp["paf_pct"], df_fp["casos_atribuiveis"])
+                                ],
+                                textposition="outside",
+                                textfont=dict(size=10.5, color=COLORS["text"]),
+                                cliponaxis=False,
+                                customdata=df_fp[
+                                    ["casos_atribuiveis", "prevalencia_fator_pct", "odds_ratio", "ame_pp", "grupo_label"]
                                 ].values,
                                 hovertemplate=(
                                     "<b>%{y}</b><br>"
                                     "Dimensão: %{customdata[4]}<br>"
-                                    "Odds Ratio: <b>%{x:.2f}x</b> (%{customdata[2]:+.1f}%)<br>"
-                                    "IC 95%: %{customdata[0]:.2f}x a %{customdata[1]:.2f}x<br>"
-                                    "p-valor: %{customdata[3]:.4f}"
+                                    "PAF (impacto na cidade): <b>%{x:.1f}%</b> (~%{customdata[0]:,.0f} graves/fatais)<br>"
+                                    "Frequência na base: %{customdata[1]:.2f}% das ocorrências<br>"
+                                    "Risco individual: OR %{customdata[2]:.2f}x • AME %{customdata[3]:+.1f} p.p."
                                     "<extra></extra>"
                                 ),
                             )
                         )
-
-                    x_texto = 10.0 ** (np.log10(df_fp["ic_sup"].values) + log_span * 0.025)
-                    fig_fp.add_trace(
-                        go.Scatter(
-                            x=x_texto,
-                            y=df_fp["fator"],
-                            mode="text",
-                            text=[
-                                f"<b>{fmt_dec(o, 2)}x</b> [{fmt_dec(lo, 2)}-{fmt_dec(hi, 2)}]"
-                                for o, lo, hi in zip(df_fp["odds_ratio"], df_fp["ic_inf"], df_fp["ic_sup"])
-                            ],
-                            textposition="middle right",
-                            textfont=dict(size=10.5, color=COLORS["text"]),
-                            hoverinfo="skip",
-                            showlegend=False,
+                        altura_fp = max(580, len(df_fp) * 34 + 90)
+                        style_fig(fig_fp, height=altura_fp, margin=dict(l=4, r=20, t=18, b=16))
+                        fig_fp.update_layout(bargap=0.32)
+                        fig_fp.update_xaxes(
+                            range=[0, max_paf * 1.38],
+                            ticksuffix="%",
+                            showgrid=True,
+                            gridcolor="#F1F5F9",
                         )
-                    )
+                    elif modo_ame:
+                        x_min_ame = min(-2.5, float(df_fp["ame_ic_inf_pp"].min()) - 1.5)
+                        x_max_data = max(4.0, float(df_fp["ame_ic_sup_pp"].max()))
+                        span_ame = max(6.0, x_max_data - x_min_ame)
+                        x_right_ame = x_max_data + span_ame * 0.42
 
-                    ticks_cand = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
-                    ticks_vis = [t for t in ticks_cand if 10**log_min <= t <= 10**log_right]
-                    if 1.0 not in ticks_vis:
-                        ticks_vis.append(1.0)
-                        ticks_vis.sort()
+                        fig_fp.add_vline(
+                            x=0.0,
+                            line_dash="dash",
+                            line_color=COLORS["ink"],
+                            line_width=1.25,
+                        )
 
-                    altura_fp = max(580, len(df_fp) * 31 + 90)
-                    style_fig(fig_fp, height=altura_fp, legend_top=True, margin=dict(l=4, r=12, t=38, b=16))
-                    fig_fp.update_xaxes(
-                        type="log",
-                        range=[log_min, log_right],
-                        tickvals=ticks_vis,
-                        ticktext=[f"{fmt_dec(t, 2 if t < 1 else 0)}x" for t in ticks_vis],
-                        showgrid=True,
-                        gridcolor="#F1F5F9",
-                    )
+                        for direcao_nome, cor in mapa_cores.items():
+                            sub = df_fp[df_fp["direcao"] == direcao_nome]
+                            if sub.empty:
+                                continue
+                            fig_fp.add_trace(
+                                go.Scatter(
+                                    x=sub["ame_pp"],
+                                    y=sub["fator"],
+                                    mode="markers",
+                                    name=direcao_nome,
+                                    marker=dict(color=cor, size=9, line=dict(color="#FFFFFF", width=1.2)),
+                                    error_x=dict(
+                                        type="data",
+                                        symmetric=False,
+                                        array=(sub["ame_ic_sup_pp"] - sub["ame_pp"]).values,
+                                        arrayminus=(sub["ame_pp"] - sub["ame_ic_inf_pp"]).values,
+                                        color=cor,
+                                        thickness=2.2,
+                                        width=0,
+                                    ),
+                                    customdata=sub[
+                                        ["ame_ic_inf_pp", "ame_ic_sup_pp", "odds_ratio", "p_valor", "grupo_label"]
+                                    ].values,
+                                    hovertemplate=(
+                                        "<b>%{y}</b><br>"
+                                        "Dimensão: %{customdata[4]}<br>"
+                                        "Efeito Marginal (AME): <b>%{x:+.1f} p.p.</b><br>"
+                                        "IC 95%: %{customdata[0]:+.1f} a %{customdata[1]:+.1f} p.p.<br>"
+                                        "Odds Ratio (OR): %{customdata[2]:.2f}x • p-valor: %{customdata[3]:.4f}"
+                                        "<extra></extra>"
+                                    ),
+                                )
+                            )
+
+                        x_texto = df_fp["ame_ic_sup_pp"].values + span_ame * 0.025
+                        fig_fp.add_trace(
+                            go.Scatter(
+                                x=x_texto,
+                                y=df_fp["fator"],
+                                mode="text",
+                                text=[
+                                    f"<b>{'+' if v >= 0 else ''}{fmt_dec(v, 1)} p.p.</b> [{fmt_dec(lo, 1)} a {fmt_dec(hi, 1)}]"
+                                    for v, lo, hi in zip(df_fp["ame_pp"], df_fp["ame_ic_inf_pp"], df_fp["ame_ic_sup_pp"])
+                                ],
+                                textposition="middle right",
+                                textfont=dict(size=10.5, color=COLORS["text"]),
+                                hoverinfo="skip",
+                                showlegend=False,
+                            )
+                        )
+
+                        altura_fp = max(580, len(df_fp) * 31 + 90)
+                        style_fig(fig_fp, height=altura_fp, legend_top=True, margin=dict(l=4, r=12, t=38, b=16))
+                        fig_fp.update_xaxes(
+                            range=[x_min_ame, x_right_ame],
+                            ticksuffix=" p.p.",
+                            showgrid=True,
+                            gridcolor="#F1F5F9",
+                        )
+                    else:
+                        log_min = np.log10(max(0.18, float(df_fp["ic_inf"].min()) * 0.82))
+                        log_max_data = np.log10(max(1.35, float(df_fp["ic_sup"].max())))
+                        log_span = max(0.55, log_max_data - log_min)
+                        log_right = log_max_data + log_span * 0.44
+
+                        fig_fp.add_vline(
+                            x=1.0,
+                            line_dash="dash",
+                            line_color=COLORS["ink"],
+                            line_width=1.25,
+                        )
+
+                        for direcao_nome, cor in mapa_cores.items():
+                            sub = df_fp[df_fp["direcao"] == direcao_nome]
+                            if sub.empty:
+                                continue
+                            if tem_ame:
+                                cdata = sub[
+                                    ["ic_inf", "ic_sup", "ame_pp", "p_valor", "grupo_label"]
+                                ].values
+                                htmpl = (
+                                    "<b>%{y}</b><br>"
+                                    "Dimensão: %{customdata[4]}<br>"
+                                    "Odds Ratio (OR): <b>%{x:.2f}x</b><br>"
+                                    "IC 95% (OR): %{customdata[0]:.2f}x a %{customdata[1]:.2f}x<br>"
+                                    "Efeito Marginal (AME): <b>%{customdata[2]:+.1f} p.p.</b><br>"
+                                    "p-valor: %{customdata[3]:.4f}"
+                                    "<extra></extra>"
+                                )
+                            else:
+                                cdata = sub[
+                                    ["ic_inf", "ic_sup", "efeito_pct", "p_valor", "grupo_label"]
+                                ].values
+                                htmpl = (
+                                    "<b>%{y}</b><br>"
+                                    "Dimensão: %{customdata[4]}<br>"
+                                    "Odds Ratio (OR): <b>%{x:.2f}x</b> (%{customdata[2]:+.1f}%)<br>"
+                                    "IC 95%: %{customdata[0]:.2f}x a %{customdata[1]:.2f}x<br>"
+                                    "p-valor: %{customdata[3]:.4f}"
+                                    "<extra></extra>"
+                                )
+                            fig_fp.add_trace(
+                                go.Scatter(
+                                    x=sub["odds_ratio"],
+                                    y=sub["fator"],
+                                    mode="markers",
+                                    name=direcao_nome,
+                                    marker=dict(color=cor, size=9, line=dict(color="#FFFFFF", width=1.2)),
+                                    error_x=dict(
+                                        type="data",
+                                        symmetric=False,
+                                        array=(sub["ic_sup"] - sub["odds_ratio"]).values,
+                                        arrayminus=(sub["odds_ratio"] - sub["ic_inf"]).values,
+                                        color=cor,
+                                        thickness=2.2,
+                                        width=0,
+                                    ),
+                                    customdata=cdata,
+                                    hovertemplate=htmpl,
+                                )
+                            )
+
+                        x_texto = 10.0 ** (np.log10(df_fp["ic_sup"].values) + log_span * 0.025)
+                        fig_fp.add_trace(
+                            go.Scatter(
+                                x=x_texto,
+                                y=df_fp["fator"],
+                                mode="text",
+                                text=[
+                                    f"<b>{fmt_dec(o, 2)}x</b> [{fmt_dec(lo, 2)}-{fmt_dec(hi, 2)}]"
+                                    for o, lo, hi in zip(df_fp["odds_ratio"], df_fp["ic_inf"], df_fp["ic_sup"])
+                                ],
+                                textposition="middle right",
+                                textfont=dict(size=10.5, color=COLORS["text"]),
+                                hoverinfo="skip",
+                                showlegend=False,
+                            )
+                        )
+
+                        ticks_cand = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
+                        ticks_vis = [t for t in ticks_cand if 10**log_min <= t <= 10**log_right]
+                        if 1.0 not in ticks_vis:
+                            ticks_vis.append(1.0)
+                            ticks_vis.sort()
+
+                        altura_fp = max(580, len(df_fp) * 31 + 90)
+                        style_fig(fig_fp, height=altura_fp, legend_top=True, margin=dict(l=4, r=12, t=38, b=16))
+                        fig_fp.update_xaxes(
+                            type="log",
+                            range=[log_min, log_right],
+                            tickvals=ticks_vis,
+                            ticktext=[f"{fmt_dec(t, 2 if t < 1 else 0)}x" for t in ticks_vis],
+                            showgrid=True,
+                            gridcolor="#F1F5F9",
+                        )
+
                     fig_fp.update_yaxes(
                         categoryorder="array",
                         categoryarray=df_fp["fator"].tolist(),
@@ -2275,6 +2458,12 @@ with tab_fatores:
 
                 mapa_beta = dict(zip(df_mod["rotulo_curto"], df_mod["beta"]))
                 mapa_or = dict(zip(df_mod["rotulo_curto"], df_mod["odds_ratio"]))
+                mapa_termo = dict(zip(df_mod["rotulo_curto"], df_mod["termo_modelo"]))
+                mapa_ame = (
+                    dict(zip(df_mod["rotulo_curto"], df_mod["ame_pp"]))
+                    if tem_ame
+                    else {}
+                )
 
                 op_turnos = ["Tarde/Pico 12h-18h (Ref.)"] + [str(x) for x in sorted(df_turnos["rotulo_curto"].tolist())]
                 op_tipos = ["Colisão (Ref.)"] + [str(x) for x in sorted(df_tipos["rotulo_curto"].tolist())]
@@ -2311,6 +2500,7 @@ with tab_fatores:
                     beta_ref_carro = float(mapa_beta.get("Automóvel", 0.0))
                     soma_beta = 0.0
                     componentes = []
+                    termos_ativos_sim = ["Intercept"]
 
                     for escolha, rotulo_dim in [
                         (sel_turno, "Turno"),
@@ -2319,20 +2509,26 @@ with tab_fatores:
                     ]:
                         if not escolha.endswith("(Ref.)") and escolha in mapa_beta:
                             soma_beta += float(mapa_beta[escolha])
-                            componentes.append((rotulo_dim, escolha, float(mapa_or[escolha])))
+                            componentes.append((rotulo_dim, escolha, float(mapa_or[escolha]), mapa_ame.get(escolha)))
+                            termos_ativos_sim.append(str(mapa_termo[escolha]))
 
                     for m in sel_modais:
                         if m in mapa_beta:
                             soma_beta += float(mapa_beta[m])
-                            componentes.append(("Modal", m, float(mapa_or[m])))
+                            componentes.append(("Modal", m, float(mapa_or[m]), mapa_ame.get(m)))
+                            termos_ativos_sim.append(str(mapa_termo[m]))
 
                     if sel_fds and not row_fds.empty:
                         soma_beta += float(row_fds["beta"].iloc[0])
-                        componentes.append(("Dia", "Fim de semana", float(row_fds["odds_ratio"].iloc[0])))
+                        ame_fds = float(row_fds["ame_pp"].iloc[0]) if tem_ame else None
+                        componentes.append(("Dia", "Fim de semana", float(row_fds["odds_ratio"].iloc[0]), ame_fds))
+                        termos_ativos_sim.append(str(row_fds["termo_modelo"].iloc[0]))
 
                     if sel_feriado and not row_feriado.empty:
                         soma_beta += float(row_feriado["beta"].iloc[0])
-                        componentes.append(("Dia", "Feriado", float(row_feriado["odds_ratio"].iloc[0])))
+                        ame_fer = float(row_feriado["ame_pp"].iloc[0]) if tem_ame else None
+                        componentes.append(("Dia", "Feriado", float(row_feriado["odds_ratio"].iloc[0]), ame_fer))
+                        termos_ativos_sim.append(str(row_feriado["termo_modelo"].iloc[0]))
 
                     or_combinado = float(np.exp(soma_beta - beta_ref_carro))
 
@@ -2364,6 +2560,7 @@ with tab_fatores:
                             if "ano_max" in df_logit.columns and pd.notna(df_logit["ano_max"].iloc[0])
                             else None
                         )
+                        termo_ano_recente = None
                         if not df_anos_ctrl.empty:
                             df_anos_ctrl["ano_num"] = pd.to_numeric(
                                 df_anos_ctrl["termo_modelo"].str.extract(r"\[T\.(\d+)\]", expand=False),
@@ -2372,37 +2569,65 @@ with tab_fatores:
                             df_anos_ctrl = df_anos_ctrl.dropna(subset=["ano_num"]).sort_values("ano_num")
                             if not df_anos_ctrl.empty:
                                 beta_ano_recente = float(df_anos_ctrl.iloc[-1]["beta"])
+                                termo_ano_recente = str(df_anos_ctrl.iloc[-1]["termo_modelo"])
                                 if ano_ref_sim is None:
                                     ano_ref_sim = int(df_anos_ctrl.iloc[-1]["ano_num"])
+
+                        if termo_ano_recente:
+                            termos_ativos_sim.append(termo_ano_recente)
 
                         z_base = float(np.clip(intercepto + beta_ano_recente + beta_ref_carro, -30.0, 30.0))
                         z_sim = float(np.clip(intercepto + beta_ano_recente + soma_beta, -30.0, 30.0))
                         prob_base_pct = 100.0 / (1.0 + np.exp(-z_base))
                         prob_sim_pct = 100.0 / (1.0 + np.exp(-z_sim))
 
+                        # Intervalo de Confiança 95% via matriz de covariância clusterizada (escala logit -> sigmoide)
+                        prob_inf_pct = prob_sup_pct = None
+                        if not df_logit_cov.empty:
+                            cov_piv = df_logit_cov.pivot(index="termo_i", columns="termo_j", values="cov")
+                            ativos_validos = [t for t in dict.fromkeys(termos_ativos_sim) if t in cov_piv.index]
+                            if ativos_validos:
+                                sub_cov = cov_piv.loc[ativos_validos, ativos_validos].to_numpy(dtype=float)
+                                var_eta = float(np.sum(sub_cov))
+                                if np.isfinite(var_eta) and var_eta >= 0.0:
+                                    se_eta = float(np.sqrt(var_eta))
+                                    z95 = 1.959963984540054
+                                    prob_inf_pct = 100.0 / (1.0 + np.exp(-np.clip(z_sim - z95 * se_eta, -30.0, 30.0)))
+                                    prob_sup_pct = 100.0 / (1.0 + np.exp(-np.clip(z_sim + z95 * se_eta, -30.0, 30.0)))
+
                         rotulo_ano = f" ({ano_ref_sim})" if ano_ref_sim else ""
+                        rr_prob = safe_div(prob_sim_pct, prob_base_pct, default=1.0)
                         casos_em_100 = max(1, int(round(prob_sim_pct))) if prob_sim_pct >= 0.5 else 0
                         leitura_100 = (
                             f"~{casos_em_100} em cada 100 ocorrências"
                             if casos_em_100 >= 1
                             else "< 1 em cada 100 ocorrências"
                         )
+                        if prob_inf_pct is not None and prob_sup_pct is not None:
+                            pill_sim = f"IC 95%: {fmt_dec(prob_inf_pct, 1)}% a {fmt_dec(prob_sup_pct, 1)}% • {leitura_100}"
+                            sub_sim = (
+                                f"{fmt_dec(rr_prob, 1)}x a taxa-base{rotulo_ano} ({fmt_dec(prob_base_pct, 1)}%) • {badge_txt}"
+                            )
+                        else:
+                            pill_sim = f"{fmt_dec(rr_prob, 1)}x a taxa-base • {leitura_100}"
+                            sub_sim = f"{badge_txt} • Base{rotulo_ano}: {fmt_dec(prob_base_pct, 1)}% (carro, dia útil, 12h-18h, Centro)"
+
                         kpi_box(
                             "Gravidade Esperada do Perfil (Grave/Fatal)",
                             f"{fmt_dec(prob_sim_pct, 1)}%",
-                            pill=f"{fmt_dec(or_combinado, 2)}x • {leitura_100}",
+                            pill=pill_sim,
                             pill_class=cls_pill,
-                            sub=f"{badge_txt} • Base{rotulo_ano}: {fmt_dec(prob_base_pct, 1)}% (carro, dia útil, 12h-18h, Centro)",
+                            sub=sub_sim,
                             accent=accent_sim,
                             stack_sub=True,
                         )
                     else:
                         kpi_box(
-                            "Risco Combinado do Perfil",
-                            f"{fmt_dec(or_combinado, 2)}x",
+                            "Odds Ratio Combinado do Perfil",
+                            f"OR {fmt_dec(or_combinado, 2)}x",
                             pill=badge_txt,
                             pill_class=cls_pill,
-                            sub="vs. Colisão de carro, dia útil, 12h-18h, Centro",
+                            sub="razão de chances vs. carro, dia útil, 12h-18h, Centro",
                             accent=accent_sim,
                         )
 
@@ -2413,31 +2638,36 @@ with tab_fatores:
                             f"<span style='color:{COLORS['text']}'><strong>{dim}:</strong> {nome_f}</span>"
                             f"<span style='font-weight:700;color:"
                             f"{COLORS['danger'] if or_f > 1.05 else (COLORS['good'] if or_f < 0.95 else COLORS['muted'])}"
-                            f"'>{fmt_dec(or_f, 2)}x</span>"
-                            f"</div>"
-                            for dim, nome_f, or_f in sorted(componentes, key=lambda x: x[2], reverse=True)
+                            f"'>OR {fmt_dec(or_f, 2)}x"
+                            + (
+                                f" <span style='font-weight:500;color:{COLORS['muted']}'>"
+                                f"({'+' if ame_f >= 0 else ''}{fmt_dec(ame_f, 1)} p.p.)</span>"
+                                if ame_f is not None and pd.notna(ame_f)
+                                else ""
+                            )
+                            + "</span></div>"
+                            for dim, nome_f, or_f, ame_f in sorted(componentes, key=lambda x: x[2], reverse=True)
                         )
                         bloco_fatores = (
                             f"<div style='margin-top:0.55rem;'>"
                             f"<div style='font-size:0.83rem;font-weight:700;color:{COLORS['ink']};"
-                            f"margin-bottom:0.25rem;'>Fatores ativos neste cenário</div>"
+                            f"margin-bottom:0.25rem;'>Fatores ativos (OR e Efeito Marginal)</div>"
                             f"{itens_html}"
                             f"</div>"
                         )
                     else:
                         bloco_fatores = (
                             f"<div style='font-size:0.78rem;color:{COLORS['muted']};margin-top:0.5rem;'>"
-                            f"Cenário idêntico à referência (multiplicador = 1,00x)."
+                            f"Cenário idêntico à referência (OR = 1,00x)."
                             f"</div>"
                         )
 
                     st.markdown(
                         f"{bloco_fatores}"
                         f"<div style='font-size:0.73rem;color:{COLORS['muted']};margin-top:0.65rem;line-height:1.45;'>"
-                        f"<strong>Nota de uso:</strong> modelo estatístico de inferência e estratificação de risco "
-                        f"(não é Machine Learning nem um preditor individual em tempo real). Estima a gravidade média "
-                        f"histórica de cada perfil para apoiar planejamento e priorização, sem contemplar fatores "
-                        f"ausentes no boletim (como velocidade e álcool)."
+                        f"<strong>Nota de uso:</strong> os fatores individuais são <em>Odds Ratios</em> (razão de chances), "
+                        f"convertidos pela função logística na probabilidade média (%) acima. Modelo estatístico de inferência "
+                        f"(não Machine Learning) para planejamento, sem variáveis ausentes no boletim (velocidade e álcool)."
                         f"</div>",
                         unsafe_allow_html=True,
                     )
@@ -2552,13 +2782,14 @@ with tab_fatores:
                 f'  <div class="meth-grid">'
                 f'    <div class="meth-card accent-danger">'
                 f'      <div class="meth-card-head">'
-                f'        <span class="meth-card-title">Odds Ratio e linha 1,0x</span>'
+                f'        <span class="meth-card-title">OR, Efeito Marginal (AME) e PAF</span>'
                 f'        <span class="meth-tag red">Magnitude</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
-                f'        Valores acima de <span class="meth-pill">1,0x</span> (vermelho) indicam aumento real na chance '
-                f'        de gravidade; abaixo de <span class="meth-pill">1,0x</span> (verde) indicam menor gravidade relativa; '
-                f'        cinza sinaliza efeito sem significância estatística (p ≥ 0,05).'
+                f'        O <span class="meth-pill">OR</span> mede a razão de chances p/(1-p); o '
+                f'        <span class="meth-pill">AME</span> mede o impacto médio individual em p.p.; e a '
+                f'        <span class="meth-pill">PAF</span> (Greenland &amp; Drescher) combina risco e frequência para '
+                f'        mostrar o peso real de cada fator nos graves/fatais da cidade (fatores se sobrepõem e não somam 100%).'
                 f'      </div>'
                 f'    </div>'
                 f'    <div class="meth-card">'
@@ -2578,9 +2809,9 @@ with tab_fatores:
                 f'        <span class="meth-tag amber">Incerteza</span>'
                 f'      </div>'
                 f'      <div class="meth-card-desc">'
-                f'        As barras horizontais representam o intervalo de confiança de 95% com erros-padrão clusterizados '
-                f'        por logradouro. Categorias com menor volume histórico (como <span class="meth-pill">Patinete</span>) '
-                f'        apresentam barras mais longas, refletindo maior margem de incerteza na estimativa.'
+                f'        As barras horizontais e o <span class="meth-pill">IC 95%</span> do Simulador usam erros-padrão '
+                f'        clusterizados por logradouro (via matriz de covariância). Categorias com menor volume '
+                f'        (como <span class="meth-pill">Patinete</span>) exibem faixas mais largas, refletindo maior incerteza.'
                 f'      </div>'
                 f'    </div>'
                 f'    <div class="meth-card accent-slate">'

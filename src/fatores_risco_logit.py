@@ -126,6 +126,93 @@ def _modal_valido_para_modelo(
     return graves >= 1 and nao_graves >= 1
 
 
+def _calcular_ame_discreto(modelo) -> pd.DataFrame:
+    """
+    Calcula o Efeito Marginal Médio (AME) por diferença discreta finita (Average Discrete Change),
+    seu IC 95% via Método Delta com matriz de covariância clusterizada, e a Fração Atribuível
+    Populacional (PAF — método contrafactual de Greenland & Drescher).
+    """
+    X = np.asarray(modelo.model.exog, dtype=float)
+    names = list(modelo.model.exog_names)
+    beta = np.asarray(modelo.params.loc[names], dtype=float)
+    V = np.asarray(modelo.cov_params().loc[names, names], dtype=float)
+    n_obs = len(X)
+    z_95 = 1.959963984540054
+
+    p_obs = 1.0 / (1.0 + np.exp(-np.clip(X @ beta, -30.0, 30.0)))
+    e_obs = float(np.sum(p_obs))
+
+    # Agrupa índices de dummies pertencentes à mesma variável categórica Patsy
+    grupos_cat: dict[str, list[int]] = {}
+    for idx, name in enumerate(names):
+        if "[T." in name:
+            prefixo = name.split("[T.")[0]
+            grupos_cat.setdefault(prefixo, []).append(idx)
+
+    rows = []
+    for idx, name in enumerate(names):
+        if name == "Intercept":
+            continue
+
+        if "[T." in name:
+            cols_alteradas = grupos_cat[name.split("[T.")[0]]
+        else:
+            cols_alteradas = [idx]
+
+        # Cenário contrafactual 0 (referência) e 1 (categoria/fator ativo) para AME
+        X0 = X.copy()
+        X0[:, cols_alteradas] = 0.0
+        X1 = X0.copy()
+        X1[:, idx] = 1.0
+
+        p0 = 1.0 / (1.0 + np.exp(-np.clip(X0 @ beta, -30.0, 30.0)))
+        p1 = 1.0 / (1.0 + np.exp(-np.clip(X1 @ beta, -30.0, 30.0)))
+
+        ame = float(np.mean(p1 - p0))
+        w0 = p0 * (1.0 - p0)
+        w1 = p1 * (1.0 - p1)
+        grad = (w1 @ X1 - w0 @ X0) / n_obs
+        var_ame = float(grad @ V @ grad)
+        se_ame = float(np.sqrt(max(var_ame, 0.0)))
+
+        # PAF (Greenland & Drescher): desliga apenas o fator nos sinistros expostos
+        X_paf0 = X.copy()
+        X_paf0[:, idx] = 0.0
+        p_paf0 = 1.0 / (1.0 + np.exp(-np.clip(X_paf0 @ beta, -30.0, 30.0)))
+        casos_atrib = e_obs - float(np.sum(p_paf0))
+        paf_pct = (100.0 * casos_atrib / e_obs) if e_obs > 0 else 0.0
+        prev_fator_pct = 100.0 * float(np.mean(X[:, idx] == 1.0))
+
+        rows.append({
+            "termo_modelo": name,
+            "ame_pp": ame * 100.0,
+            "ame_se_pp": se_ame * 100.0,
+            "ame_ic_inf_pp": (ame - z_95 * se_ame) * 100.0,
+            "ame_ic_sup_pp": (ame + z_95 * se_ame) * 100.0,
+            "prevalencia_fator_pct": prev_fator_pct,
+            "paf_pct": paf_pct,
+            "casos_atribuiveis": casos_atrib,
+        })
+
+    return pd.DataFrame(rows)
+
+
+def _exportar_matriz_cov(modelo, agora: datetime) -> pd.DataFrame:
+    """Converte a matriz de covariância clusterizada (K x K) em tabela relacional enxuta."""
+    cov_df = modelo.cov_params()
+    names = list(cov_df.index)
+    mat = cov_df.to_numpy(dtype=float)
+    if not np.all(np.isfinite(mat)) or np.any(np.diag(mat) <= 0):
+        raise RuntimeError("Abortado: matriz de covariância clusterizada contém valores inválidos.")
+
+    rows = [
+        {"termo_i": names[i], "termo_j": names[j], "cov": float(mat[i, j]), "atualizado_em": agora}
+        for i in range(len(names))
+        for j in range(len(names))
+    ]
+    return pd.DataFrame(rows)
+
+
 def _validar_quality_gate(
     modelo, df_export: pd.DataFrame, roc_auc: float, n_clusters: int
 ) -> None:
@@ -148,6 +235,15 @@ def _validar_quality_gate(
         raise RuntimeError(
             "Abortado: Odds Ratios ou ICs contêm NaN, Inf ou valores <= 0 (possível separação no MLE)."
         )
+
+    vals_ame = df_export[["ame_pp", "ame_ic_inf_pp", "ame_ic_sup_pp", "paf_pct", "prevalencia_fator_pct"]].to_numpy(dtype=float)
+    if not np.all(np.isfinite(vals_ame)):
+        raise RuntimeError("Abortado: AME, PAF ou seus intervalos de confiança contêm NaN ou Inf.")
+    if not (
+        (df_export["ame_ic_inf_pp"] <= df_export["ame_pp"] + 1e-9)
+        & (df_export["ame_pp"] <= df_export["ame_ic_sup_pp"] + 1e-9)
+    ).all():
+        raise RuntimeError("Abortado: violação de consistência nos ICs do AME.")
 
     max_ic = float(df_export["ic_sup"].max())
     if max_ic > MAX_IC_SUP:
@@ -394,6 +490,9 @@ def executar_fatores_risco_logit(
         pvals = modelo.pvalues.drop(index="Intercept")
         parsed = [_parse_variavel(idx, ref_tipo, ref_regiao, ref_ano) for idx in params.index]
 
+        df_ame = _calcular_ame_discreto(modelo)
+        df_cov_export = _exportar_matriz_cov(modelo, agora)
+
         df_export = pd.DataFrame({
             "termo_modelo": params.index,
             "grupo": [p[0] for p in parsed],
@@ -403,7 +502,7 @@ def executar_fatores_risco_logit(
             "ic_inf": np.exp(conf[0].values),
             "ic_sup": np.exp(conf[1].values),
             "p_valor": pvals.values,
-        })
+        }).merge(df_ame, on="termo_modelo", how="left")
 
         df_export["significativo"] = df_export["p_valor"] < 0.05
         df_export["efeito_pct"] = (df_export["odds_ratio"] - 1.0) * 100.0
@@ -433,6 +532,13 @@ def executar_fatores_risco_logit(
         with engine.begin() as conn:
             df_export.to_sql(
                 name="fatores_risco_logit",
+                con=conn,
+                schema="gold",
+                if_exists="replace",
+                index=False,
+            )
+            df_cov_export.to_sql(
+                name="fatores_risco_logit_cov",
                 con=conn,
                 schema="gold",
                 if_exists="replace",
