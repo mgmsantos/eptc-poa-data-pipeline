@@ -119,26 +119,34 @@ GOLD_QUERIES = {
         ORDER BY 1, 2, 4;
     """,
 
-    # 3. Ranking de vias críticas (com centroide geográfico para mapa)
+    # 3. Ranking de vias críticas (base consolidada, sem últimos 60d, com centroide para mapa)
     "ranking_vias": """
         DROP TABLE IF EXISTS gold.ranking_vias;
         CREATE TABLE gold.ranking_vias AS
+        WITH max_dt AS (
+            SELECT MAX(data)::date AS data_max
+            FROM silver.acidentes
+            WHERE data IS NOT NULL
+        )
         SELECT
-            logradouro_1 AS via,
+            a.logradouro_1 AS via,
             COUNT(*) AS total_acidentes,
-            SUM(CASE WHEN feridos_graves > 0 OR fatais > 0 THEN 1 ELSE 0 END) AS graves_fatais,
+            SUM(CASE WHEN a.feridos_graves > 0 OR a.fatais > 0 THEN 1 ELSE 0 END) AS graves_fatais,
             ROUND(
-                100.0 * AVG(CASE WHEN feridos_graves > 0 OR fatais > 0 THEN 1 ELSE 0 END),
+                100.0 * AVG(CASE WHEN a.feridos_graves > 0 OR a.fatais > 0 THEN 1 ELSE 0 END),
                 2
             ) AS pct_grave_fatal,
-            COALESCE(SUM(fatais), 0)::int AS total_mortes,
-            AVG(CASE WHEN valido_para_mapa = TRUE THEN latitude END) AS lat_media,
-            AVG(CASE WHEN valido_para_mapa = TRUE THEN longitude END) AS lon_media,
+            COALESCE(SUM(a.fatais), 0)::int AS total_mortes,
+            AVG(CASE WHEN a.valido_para_mapa = TRUE THEN a.latitude END) AS lat_media,
+            AVG(CASE WHEN a.valido_para_mapa = TRUE THEN a.longitude END) AS lon_media,
             NOW() AS atualizado_em
-        FROM silver.acidentes
-        WHERE logradouro_1 IS NOT NULL
-          AND logradouro_1 <> 'Não informado'
-        GROUP BY logradouro_1
+        FROM silver.acidentes a
+        CROSS JOIN max_dt m
+        WHERE a.data IS NOT NULL
+          AND a.data::date <= (m.data_max - INTERVAL '60 days')::date
+          AND a.logradouro_1 IS NOT NULL
+          AND a.logradouro_1 <> 'Não informado'
+        GROUP BY a.logradouro_1
         ORDER BY graves_fatais DESC;
     """,
 

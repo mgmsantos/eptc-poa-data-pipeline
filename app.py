@@ -777,6 +777,20 @@ def fmt_dec(x, casas: int = 1) -> str:
     return f"{x:,.{casas}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def fmt_dt_br(val, fmt: str = "%d/%m/%Y %H:%M") -> str:
+    """Converte timestamp UTC (ou naive UTC do Postgres) para horário de Brasília."""
+    ts = pd.to_datetime(val, errors="coerce")
+    if pd.isna(ts):
+        return "-"
+    if ts.tzinfo is None:
+        ts = ts.tz_localize("UTC")
+    try:
+        ts = ts.tz_convert("America/Sao_Paulo")
+    except Exception:
+        pass
+    return ts.strftime(fmt)
+
+
 def safe_div(a, b, default=0.0):
     return a / b if b else default
 
@@ -901,6 +915,15 @@ def show_df(df, **kwargs):
         st.dataframe(df, width="stretch", hide_index=True, **kwargs)
     except TypeError:
         st.dataframe(df, use_container_width=True, hide_index=True, **kwargs)
+
+
+def bordered_card(stretch: bool = True):
+    if stretch:
+        try:
+            return st.container(border=True, height="stretch")
+        except TypeError:
+            pass
+    return st.container(border=True)
 
 
 def card_head(title: str, sub: str = ""):
@@ -1197,9 +1220,6 @@ def _restaurar_filtros():
     st.session_state["filtro_consolidacao_v2"] = True
 
 
-hora_tem_ano = "ano" in df_hora.columns
-vit_tem_ano = "ano" in df_vit.columns
-
 with st.sidebar:
     st.markdown(
         '<div class="side-brand">'
@@ -1209,12 +1229,11 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-    escopo_anos_tag = "3 abas" if (hora_tem_ano and vit_tem_ano) else "Visão Geral"
     st.markdown(
-        f'<div class="side-section-head">'
-        f'  <span class="side-section-title">Recorte de Período</span>'
-        f'  <span class="side-scope-tag">{escopo_anos_tag}</span>'
-        f'</div>',
+        '<div class="side-section-head">'
+        '  <span class="side-section-title">Recorte de Período</span>'
+        '  <span class="side-scope-tag">3 abas</span>'
+        '</div>',
         unsafe_allow_html=True,
     )
 
@@ -1272,24 +1291,28 @@ with st.sidebar:
             use_container_width=True,
         )
 
-    ultima_att = pd.to_datetime(df_kpi["atualizado_em"].max()).strftime("%d/%m/%Y %H:%M")
-    texto_escopo_side = (
-        "<strong>Anos:</strong> Visão Geral, Horários e Vítimas.<br>"
-        "<strong>Modelos:</strong> Fatores de Risco e Corredores usam todo o histórico consolidado."
-        if (hora_tem_ano and vit_tem_ano)
-        else "Os filtros atuam na <em>Visão Geral</em>. As demais abas usam o histórico consolidado completo."
-    )
+    ultima_att = fmt_dt_br(df_kpi["atualizado_em"].max())
     st.markdown(
         f'<div class="side-box">'
         f'  <div class="side-note">'
         f'    <strong>Fonte:</strong> Dados Abertos EPTC<br>'
         f'    <strong>Banco:</strong> Neon PostgreSQL<br>'
-        f'    <strong>Atualização:</strong> {ultima_att}<br><br>'
-        f'    {texto_escopo_side}'
+        f'    <strong>Atualização:</strong> {ultima_att} (BRT)<br><br>'
+        f'    <strong>Anos:</strong> Visão Geral, Horários e Vítimas.<br>'
+        f'    <strong>Modelos:</strong> Fatores de Risco e Corredores usam todo o histórico consolidado.'
         f'  </div>'
         f'</div>',
         unsafe_allow_html=True,
     )
+
+    st.markdown("<div style='height: 0.45rem;'></div>", unsafe_allow_html=True)
+    if st.button(
+        "Atualizar dados",
+        use_container_width=True,
+        help="Limpa o cache local e recarrega as tabelas mais recentes do Neon PostgreSQL.",
+    ):
+        st.cache_data.clear()
+        st.rerun()
 
     st.markdown(
         '<div class="author-card">'
@@ -1368,6 +1391,18 @@ tab_geral, tab_fatores, tab_corredores, tab_horarios, tab_vitimas = st.tabs([
 # ABA 1 - VISÃO GERAL
 # ------------------------------------------------------------------------------
 with tab_geral:
+    txt_meses_scope = (
+        f"Meses: {', '.join(MESES_MAPA[int(m)] for m in sorted(meses_sel))}"
+        if (meses_sel and len(meses_sel) < 12)
+        else "Todos os meses"
+    )
+    txt_cons_scope = "sem últimos 60 dias" if excluir_consolidacao else "inclui meses em consolidação"
+    scope_bar(
+        f"Recorte Ativo: {periodo_str}",
+        f"Atualizado dinamicamente pelos filtros na barra lateral ({txt_meses_scope} • {txt_cons_scope}).",
+        kind="dynamic",
+    )
+
     total_acid = int(df_kpi_f["total_acidentes"].sum())
     total_graves = int(df_kpi_f["graves_fatais"].sum())
     taxa_grav = 100.0 * safe_div(total_graves, total_acid)
@@ -1435,7 +1470,7 @@ with tab_geral:
     col_main, col_side = st.columns([2.25, 1])
 
     with col_main:
-        with st.container(border=True):
+        with bordered_card():
             usando_filtro_mes = bool(meses_sel) and len(meses_sel) < 12
 
             if usando_filtro_mes:
@@ -1513,7 +1548,7 @@ with tab_geral:
             show_chart(fig_trend)
 
     with col_side:
-        with st.container(border=True):
+        with bordered_card():
             card_head("Momento do óbito", "No local do acidente vs. até 30 dias depois")
             if total_mortes > 0:
                 fig_donut = px.pie(
@@ -1694,7 +1729,7 @@ with tab_geral:
             altura_eda = max(300, len(df_dim) * 38 + 75)
 
             with e1:
-                with st.container(border=True):
+                with bordered_card():
                     card_head(f"Volume por {lente_sel.lower()}", sub_vol)
                     fig_vol = go.Figure(
                         go.Bar(
@@ -1729,7 +1764,7 @@ with tab_geral:
                     show_chart(fig_vol)
 
             with e2:
-                with st.container(border=True):
+                with bordered_card():
                     card_head(
                         f"Taxa de gravidade por {lente_sel.lower()}",
                         f"% de ocorrências graves ou fatais • linha tracejada = média do recorte ({fmt_dec(taxa_grav, 1)}%)",
@@ -1845,7 +1880,7 @@ with tab_geral:
 
         s1, s2 = st.columns(2)
         with s1:
-            with st.container(border=True):
+            with bordered_card():
                 tem_parcial = bool((df_anual["meses_disp"] < 12).any())
                 card_head(
                     "Comparativo anual: volume e severidade",
@@ -1896,7 +1931,7 @@ with tab_geral:
                 show_chart(fig_an)
 
         with s2:
-            with st.container(border=True):
+            with bordered_card():
                 card_head(
                     "Sazonalidade mensal (média do período)",
                     "Barras = média de ocorrências no mês • Linha = % graves/fatais agregada",
@@ -2001,20 +2036,7 @@ with tab_fatores:
             if "prevalencia_alvo" in df_logit.columns and pd.notna(df_logit["prevalencia_alvo"].iloc[0])
             else None
         )
-        att_logit = pd.to_datetime(df_logit["atualizado_em"].iloc[0]).strftime("%d/%m/%Y %H:%M")
-
-        # ---------- Faixa de leitura rápida ----------
-        st.markdown(
-            '<div class="context-bar">'
-            '  <div class="context-bar-text">'
-            '    <strong>Como ler os multiplicadores:</strong> nem todo acidente gera vítima grave - a maioria '
-            '    envolve apenas danos materiais ou feridos leves. Os valores abaixo indicam quantas vezes maior '
-            '    é a chance de uma ocorrência resultar em <strong>vítima grave ou fatal</strong> quando cada fator '
-            '    está presente, comparando acidentes equivalentes (<strong>mesmo tipo, veículos, horário, dia, região e ano</strong>).'
-            '  </div>'
-            '</div>',
-            unsafe_allow_html=True,
-        )
+        att_logit = fmt_dt_br(df_logit["atualizado_em"].iloc[0])
 
         def _top_grupo(grupo: str):
             sub = df_mod[(df_mod["grupo"] == grupo) & (df_mod["significativo"])]
@@ -2036,7 +2058,7 @@ with tab_fatores:
             "Patinete": "patinete",
         }
 
-        # ---------- 4 Cards de Destaque com referência explícita ----------
+        # ---------- 4 Cards de Destaque (padrão compacto de 1 linha no rodapé) ----------
         r1, r2, r3, r4 = st.columns(4)
         with r1:
             if top_tipo is not None:
@@ -2044,12 +2066,11 @@ with tab_fatores:
                 kpi_box(
                     "Tipo Mais Severo",
                     top_tipo["rotulo_curto"],
-                    pill=f"{fmt_dec(top_tipo['odds_ratio'], 1)}x mais chance",
+                    pill=f"{fmt_dec(top_tipo['odds_ratio'], 1)}x chance",
                     pill_class="pill-red",
-                    sub=f"de ser grave/fatal vs. {ref_tipo_kpi}",
+                    sub=f"vs. {ref_tipo_kpi}",
                     accent="danger",
                     text_value=True,
-                    stack_sub=True,
                 )
         with r2:
             if top_modal is not None:
@@ -2060,12 +2081,11 @@ with tab_fatores:
                 kpi_box(
                     "Modal Mais Vulnerável",
                     top_modal["rotulo_curto"],
-                    pill=f"{fmt_dec(top_modal['odds_ratio'], 1)}x mais chance",
+                    pill=f"{fmt_dec(top_modal['odds_ratio'], 1)}x chance",
                     pill_class="pill-red",
-                    sub=f"de ser grave/fatal vs. sem {nome_modal_curto}",
+                    sub=f"vs. sem {nome_modal_curto}",
                     accent="amber",
                     text_value=True,
-                    stack_sub=True,
                 )
         with r3:
             if top_temp is not None:
@@ -2074,12 +2094,11 @@ with tab_fatores:
                 kpi_box(
                     "Janela Mais Severa",
                     top_temp["rotulo_curto"],
-                    pill=f"{fmt_dec(top_temp['odds_ratio'], 1)}x mais chance",
+                    pill=f"{fmt_dec(top_temp['odds_ratio'], 1)}x chance",
                     pill_class="pill-red",
-                    sub=f"de ser grave/fatal vs. {ref_temp_kpi}",
+                    sub=f"vs. {ref_temp_kpi}",
                     accent="slate",
                     text_value=True,
-                    stack_sub=True,
                 )
         with r4:
             if top_reg is not None:
@@ -2092,12 +2111,11 @@ with tab_fatores:
                 kpi_box(
                     "Região Mais Severa",
                     reg_kpi_label,
-                    pill=f"{fmt_dec(top_reg['odds_ratio'], 1)}x mais chance",
+                    pill=f"{fmt_dec(top_reg['odds_ratio'], 1)}x chance",
                     pill_class="pill-amber",
-                    sub=f"de ser grave/fatal vs. {ref_reg_kpi}",
+                    sub=f"vs. {ref_reg_kpi}",
                     accent="primary",
                     text_value=True,
-                    stack_sub=True,
                 )
 
         # ---------- Controles do Forest Plot ----------
@@ -2128,7 +2146,7 @@ with tab_fatores:
         col_fp, col_sim = st.columns([1.45, 1])
 
         with col_fp:
-            with st.container(border=True):
+            with bordered_card():
                 card_head(
                     "Impacto isolado de cada fator (Odds Ratios)",
                     "Linha tracejada (1,0x) = referência • Intervalo de confiança de 95% em escala logarítmica",
@@ -2222,7 +2240,7 @@ with tab_fatores:
                         ticks_vis.append(1.0)
                         ticks_vis.sort()
 
-                    altura_fp = max(460, len(df_fp) * 28 + 80)
+                    altura_fp = max(580, len(df_fp) * 31 + 90)
                     style_fig(fig_fp, height=altura_fp, legend_top=True, margin=dict(l=4, r=12, t=38, b=16))
                     fig_fp.update_xaxes(
                         type="log",
@@ -2242,7 +2260,7 @@ with tab_fatores:
                     show_chart(fig_fp)
 
         with col_sim:
-            with st.container(border=True):
+            with bordered_card():
                 card_head(
                     "Simulador de perfil de risco",
                     "Compare o risco médio de diferentes perfis no histórico da EPTC",
@@ -2273,14 +2291,19 @@ with tab_fatores:
                     "Veículos envolvidos",
                     options=op_modais,
                     default=default_modais,
-                    placeholder="Selecione ao menos 1 veículo",
+                    max_selections=2,
+                    placeholder="Selecione até 2 veículos",
+                    help="Limitado a 2 modais simultâneos para evitar combinações raras sem suporte histórico.",
                 )
-                sel_fds = st.toggle("Ocorrência em fim de semana", value=False)
-                sel_feriado = (
-                    st.toggle("Ocorrência em feriado", value=False)
-                    if not row_feriado.empty
-                    else False
-                )
+                if not row_feriado.empty:
+                    t1, t2 = st.columns(2)
+                    with t1:
+                        sel_fds = st.toggle("Fim de semana", value=False)
+                    with t2:
+                        sel_feriado = st.toggle("Feriado", value=False)
+                else:
+                    sel_fds = st.toggle("Ocorrência em fim de semana", value=False)
+                    sel_feriado = False
 
                 if not sel_modais:
                     st.info("Selecione ao menos um veículo envolvido para simular o perfil de risco.")
@@ -2384,25 +2407,33 @@ with tab_fatores:
                         )
 
                     if componentes:
-                        st.markdown("**Fatores ativos neste cenário:**")
-                        for dim, nome_f, or_f in sorted(componentes, key=lambda x: x[2], reverse=True):
-                            cor_num = (
-                                COLORS["danger"] if or_f > 1.05
-                                else (COLORS["good"] if or_f < 0.95 else COLORS["muted"])
-                            )
-                            st.markdown(
-                                f"<div style='display:flex;justify-content:space-between;font-size:0.82rem;"
-                                f"padding:0.22rem 0;border-bottom:1px solid #F1F5F9;'>"
-                                f"<span style='color:{COLORS['text']}'><strong>{dim}:</strong> {nome_f}</span>"
-                                f"<span style='font-weight:700;color:{cor_num}'>{fmt_dec(or_f, 2)}x</span>"
-                                f"</div>",
-                                unsafe_allow_html=True,
-                            )
+                        itens_html = "".join(
+                            f"<div style='display:flex;justify-content:space-between;align-items:center;"
+                            f"font-size:0.81rem;padding:0.28rem 0;border-bottom:1px solid #F1F5F9;'>"
+                            f"<span style='color:{COLORS['text']}'><strong>{dim}:</strong> {nome_f}</span>"
+                            f"<span style='font-weight:700;color:"
+                            f"{COLORS['danger'] if or_f > 1.05 else (COLORS['good'] if or_f < 0.95 else COLORS['muted'])}"
+                            f"'>{fmt_dec(or_f, 2)}x</span>"
+                            f"</div>"
+                            for dim, nome_f, or_f in sorted(componentes, key=lambda x: x[2], reverse=True)
+                        )
+                        bloco_fatores = (
+                            f"<div style='margin-top:0.55rem;'>"
+                            f"<div style='font-size:0.83rem;font-weight:700;color:{COLORS['ink']};"
+                            f"margin-bottom:0.25rem;'>Fatores ativos neste cenário</div>"
+                            f"{itens_html}"
+                            f"</div>"
+                        )
                     else:
-                        st.caption("Cenário idêntico à referência (multiplicador = 1,00x).")
+                        bloco_fatores = (
+                            f"<div style='font-size:0.78rem;color:{COLORS['muted']};margin-top:0.5rem;'>"
+                            f"Cenário idêntico à referência (multiplicador = 1,00x)."
+                            f"</div>"
+                        )
 
                     st.markdown(
-                        f"<div style='font-size:0.74rem;color:{COLORS['muted']};margin-top:0.65rem;line-height:1.45;'>"
+                        f"{bloco_fatores}"
+                        f"<div style='font-size:0.73rem;color:{COLORS['muted']};margin-top:0.65rem;line-height:1.45;'>"
                         f"<strong>Nota de uso:</strong> modelo estatístico de inferência e estratificação de risco "
                         f"(não é Machine Learning nem um preditor individual em tempo real). Estima a gravidade média "
                         f"histórica de cada perfil para apoiar planejamento e priorização, sem contemplar fatores "
@@ -2615,7 +2646,10 @@ with tab_fatores:
                 f'  </div>'
                 f'  <div class="meth-note">'
                 f'    <strong>Nota técnica:</strong> alterar a categoria de referência não muda a qualidade do modelo '
-                f'    (ROC-AUC, PR-AUC) nem a gravidade esperada (%) no simulador - muda apenas o ponto zero (1,0x) da régua de comparação.'
+                f'    (ROC-AUC, PR-AUC) nem a gravidade esperada (%) no simulador - muda apenas o ponto zero (1,0x) da régua de comparação.<br>'
+                f'    <strong>Auditoria de dados (2025):</strong> a partir de 2025 houve mudança de critério de tipificação '
+                f'    na EPTC entre <em>Colisão</em> (mais sinistros leves) e <em>Abalroamento</em> (maior concentração de graves), '
+                f'    monitorada no histórico de execuções abaixo.'
                 f'  </div>'
                 f'  <div class="meth-subtitle">3. Selo de Auditoria do Modelo Atual</div>'
                 f'  <div class="meth-strip">'
@@ -2657,13 +2691,7 @@ with tab_fatores:
                 if "executado_em" in df_hist_tab.columns:
                     dt_col = pd.to_datetime(df_hist_tab["executado_em"], errors="coerce")
                     df_hist_tab = df_hist_tab.assign(_ord_dt=dt_col).sort_values("_ord_dt", ascending=False)
-                    dt_ord = df_hist_tab["_ord_dt"]
-                    if getattr(dt_ord.dt, "tz", None) is not None:
-                        try:
-                            dt_ord = dt_ord.dt.tz_convert("America/Sao_Paulo")
-                        except Exception:
-                            pass
-                    df_hist_tab["executado_em"] = dt_ord.dt.strftime("%d/%m/%Y %H:%M")
+                    df_hist_tab["executado_em"] = df_hist_tab["_ord_dt"].apply(fmt_dt_br)
                     df_hist_tab = df_hist_tab.drop(columns=["_ord_dt"])
 
                 if "prevalencia_alvo" in df_hist_tab.columns:
@@ -2716,35 +2744,27 @@ with tab_corredores:
     )
 
     tem_eb = not df_eb.empty
+    opcoes_visao = (
+        ["Prioridade por Risco Real (Recomendado)", "Prioridade por Volume de Graves"]
+        if tem_eb
+        else ["Prioridade por Volume de Graves"]
+    )
+    visao_atual = st.session_state.get("visao_vias_corr", opcoes_visao[0])
+    if visao_atual not in opcoes_visao:
+        visao_atual = opcoes_visao[0]
 
-    with st.container(border=True):
-        col_ctrl1, col_ctrl2 = st.columns([2.2, 1])
-        with col_ctrl1:
-            opcoes_visao = (
-                ["Prioridade por Risco Real (Recomendado)", "Prioridade por Volume de Graves"]
-                if tem_eb
-                else ["Prioridade por Volume de Graves"]
-            )
-            visao_vias = st.radio("Critério de priorização", options=opcoes_visao, horizontal=True)
-        with col_ctrl2:
-            top_n = st.selectbox(
-                "Exibir no gráfico e mapa",
-                options=[10, 15, 20],
-                index=1,
-                format_func=lambda x: f"Top {x} vias",
-            )
-
-    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
-
-    if tem_eb and "Risco Real" in visao_vias:
+    # ---------- 3 KPIs no topo (sempre acima dos filtros, nos dois modos) ----------
+    if tem_eb:
         media_cidade = float(df_eb["media_cidade_pct"].iloc[0])
         n_alta = int((df_eb["prioridade"] == "Prioridade Alta").sum())
         n_total_vias = len(df_eb)
         dt_ini_eb = pd.to_datetime(df_eb["data_inicio"].iloc[0]).strftime("%m/%Y")
         dt_fim_eb = pd.to_datetime(df_eb["data_fim"].iloc[0]).strftime("%m/%Y")
-        top1 = df_eb.iloc[0]
+        top1_eb = df_eb.iloc[0]
 
-        v1, v2, v3 = st.columns(3)
+    df_vias_ord = df_vias.sort_values("graves_fatais", ascending=False).reset_index(drop=True)
+    v1, v2, v3 = st.columns(3)
+    if tem_eb and "Risco Real" in visao_atual:
         with v1:
             kpi_box(
                 "Corredores de Prioridade Alta",
@@ -2757,10 +2777,10 @@ with tab_corredores:
         with v2:
             kpi_box(
                 "Via #1 em Prioridade",
-                top1["via_label"],
-                pill=f"{fmt_dec(top1['fator_media'], 1)}x a média",
+                top1_eb["via_label"],
+                pill=f"{fmt_dec(top1_eb['fator_media'], 1)}x a média",
                 pill_class="pill-red",
-                sub=f"{fmt_int(top1['k_graves_fatais'])} graves/fatais em {fmt_int(top1['n_sinistros'])}",
+                sub=f"{fmt_int(top1_eb['k_graves_fatais'])} graves/fatais em {fmt_int(top1_eb['n_sinistros'])}",
                 accent="amber",
                 text_value=True,
             )
@@ -2773,12 +2793,67 @@ with tab_corredores:
                 sub="base consolidada (sem 60d)",
                 accent="primary",
             )
+    elif not df_vias_ord.empty:
+        top1_v = df_vias_ord.iloc[0]
+        tot_graves_vias = int(df_vias_ord["graves_fatais"].sum())
+        top_n_atual = int(st.session_state.get("top_n_vias_corr", 15))
+        graves_top_n = int(df_vias_ord.head(top_n_atual)["graves_fatais"].sum())
+        pct_conc = 100.0 * safe_div(graves_top_n, tot_graves_vias)
+        with v1:
+            kpi_box(
+                "Via #1 em Volume de Graves",
+                top1_v["via_label"],
+                pill=f"{fmt_int(top1_v['graves_fatais'])} graves/fatais",
+                pill_class="pill-red",
+                sub=f"{fmt_int(top1_v['total_mortes'])} óbitos no histórico",
+                accent="danger",
+                text_value=True,
+            )
+        with v2:
+            kpi_box(
+                f"Concentração no Top {top_n_atual}",
+                f"{fmt_dec(pct_conc, 1)}%",
+                pill=f"{fmt_int(graves_top_n)} casos",
+                pill_class="pill-amber",
+                sub=f"de {fmt_int(tot_graves_vias)} graves/fatais mapeados",
+                accent="amber",
+            )
+        with v3:
+            kpi_box(
+                "Total de Vias Mapeadas",
+                fmt_int(len(df_vias_ord)),
+                pill=f"{fmt_int(df_vias_ord['total_acidentes'].sum())} sinistros",
+                pill_class="pill-blue",
+                sub="base consolidada (sem 60d)",
+                accent="primary",
+            )
 
+    with st.container(border=True):
+        col_ctrl1, col_ctrl2 = st.columns([2.2, 1])
+        with col_ctrl1:
+            visao_vias = st.radio(
+                "Critério de priorização",
+                options=opcoes_visao,
+                horizontal=True,
+                key="visao_vias_corr",
+            )
+        with col_ctrl2:
+            top_n = st.selectbox(
+                "Exibir no gráfico e mapa",
+                options=[10, 15, 20],
+                index=1,
+                format_func=lambda x: f"Top {x} vias",
+                key="top_n_vias_corr",
+            )
+
+    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
+
+    if tem_eb and "Risco Real" in visao_vias:
         df_top = df_eb.head(top_n).copy()
         col_bar, col_map = st.columns([1.2, 1])
 
         with col_bar:
-            with st.container(border=True):
+            with bordered_card():
                 card_head(
                     f"Top {top_n} corredores prioritários",
                     "Barra forte = risco mínimo confirmado (define a ordem) • Barra clara = risco estimado",
@@ -2882,7 +2957,7 @@ with tab_corredores:
                 show_chart(fig_rank)
 
         with col_map:
-            with st.container(border=True):
+            with bordered_card():
                 card_head("Localização dos corredores", "Tamanho = volume de graves/fatais • Cor = risco estimado (%)")
                 df_mapa = df_top.dropna(subset=["lat_media", "lon_media"])
                 if not df_mapa.empty:
@@ -3088,7 +3163,7 @@ with tab_corredores:
         col_esq, col_dir = st.columns([1.2, 1])
 
         with col_esq:
-            with st.container(border=True):
+            with bordered_card():
                 card_head(f"Top {top_n} vias por volume de graves/fatais", "Cor indica a taxa percentual de gravidade da via")
                 df_vol_plot = df_vias_vol.iloc[::-1].copy()
                 df_vol_plot["label"] = [
@@ -3134,7 +3209,7 @@ with tab_corredores:
                 show_chart(fig_vol_vias)
 
         with col_dir:
-            with st.container(border=True):
+            with bordered_card():
                 card_head("Distribuição espacial", "Tamanho = volume de graves/fatais • Cor = taxa de gravidade (%)")
                 df_mapa = df_vias_vol.dropna(subset=["lat_media", "lon_media"])
                 if not df_mapa.empty:
@@ -3170,22 +3245,13 @@ with tab_corredores:
 # ABA 4 - HORÁRIOS DE AÇÃO
 # ------------------------------------------------------------------------------
 with tab_horarios:
-    if hora_tem_ano:
-        scope_bar(
-            f"Recorte Ativo: {periodo_str}",
-            "Atualizado dinamicamente pelo filtro de anos na barra lateral (base consolidada, sem últimos 60 dias).",
-            kind="dynamic",
-        )
-        df_hora_f = df_hora[(df_hora["ano"] >= ano_ini) & (df_hora["ano"] <= ano_fim)].copy()
-        n_anos_hora = max(1, ano_fim - ano_ini + 1)
-    else:
-        scope_bar(
-            "Histórico Consolidado Completo",
-            "Reprocesse gold.risco_horario com a coluna ano para ativar o recorte dinâmico por período nesta aba.",
-            kind="warn",
-        )
-        df_hora_f = df_hora.copy()
-        n_anos_hora = len(anos)
+    scope_bar(
+        f"Recorte Ativo: {periodo_str}",
+        "Atualizado dinamicamente pelo filtro de anos na barra lateral (base consolidada, sem últimos 60 dias).",
+        kind="dynamic",
+    )
+    df_hora_f = df_hora[(df_hora["ano"] >= ano_ini) & (df_hora["ano"] <= ano_fim)].copy()
+    n_anos_hora = max(1, ano_fim - ano_ini + 1)
 
     if df_hora_f.empty:
         st.warning(f"Sem registros consolidados de horários para o período {periodo_str}.")
@@ -3224,10 +3290,12 @@ with tab_horarios:
                 accent="primary",
             )
         with k2:
+            diff_not = taxa_noturna - taxa_diurna
+            sinal_not = "+" if diff_not >= 0 else "-"
             kpi_box(
                 "Gravidade Noturna",
                 f"{fmt_dec(taxa_noturna, 2)}%",
-                pill=f"{taxa_noturna - taxa_diurna:+.2f} p.p.".replace(".", ","),
+                pill=f"{sinal_not}{fmt_dec(abs(diff_not), 2)} p.p.",
                 pill_class="pill-red",
                 sub=f"{fmt_int(vol_noturno)} acidentes no período",
                 accent="danger",
@@ -3300,7 +3368,7 @@ with tab_horarios:
         col_h1, col_h2 = st.columns(2)
 
         with col_h1:
-            with st.container(border=True):
+            with bordered_card():
                 card_head("Onde está o volume", "Acidentes acumulados por dia da semana e hora")
                 fig_vol = px.imshow(
                     piv_vol,
@@ -3321,7 +3389,7 @@ with tab_horarios:
                 show_chart(fig_vol)
 
         with col_h2:
-            with st.container(border=True):
+            with bordered_card():
                 card_head("Onde está a gravidade", f"% graves/fatais • células com menos de {MIN_N} casos ocultas")
                 fig_grav = px.imshow(
                     piv_grav_mask,
@@ -3369,27 +3437,80 @@ with tab_horarios:
 # ABA 5 - PERFIL DAS VÍTIMAS
 # ------------------------------------------------------------------------------
 with tab_vitimas:
-    if vit_tem_ano:
-        scope_bar(
-            f"Recorte Ativo: {periodo_str}",
-            "Atualizado dinamicamente pelo filtro de anos na barra lateral (base consolidada, sem últimos 60 dias).",
-            kind="dynamic",
+    scope_bar(
+        f"Recorte Ativo: {periodo_str}",
+        "Atualizado dinamicamente pelo filtro de anos na barra lateral (base consolidada, sem últimos 60 dias).",
+        kind="dynamic",
+    )
+    df_vit_periodo = df_vit[(df_vit["ano"] >= ano_ini) & (df_vit["ano"] <= ano_fim)].copy()
+    papeis_validos = [str(p) for p in sorted(df_vit["papel_vitima"].dropna().unique())]
+    default_papeis = [p for p in papeis_validos if p != "Não informado"]
+    papeis_atual = st.session_state.get("papeis_vitima_sel", default_papeis)
+
+    df_vit_kpi_f = df_vit_periodo[
+        (df_vit_periodo["papel_vitima"].isin(papeis_atual))
+        & (df_vit_periodo["sexo"].isin(["Masculino", "Feminino"]))
+    ].copy()
+
+    if not df_vit_kpi_f.empty:
+        total_vit_f = int(df_vit_kpi_f["total_vitimas"].sum())
+        total_vit_grav = int(df_vit_kpi_f["em_acidente_grave_fatal"].sum())
+        taxa_vit_grav = 100.0 * safe_div(total_vit_grav, total_vit_f)
+        vit_masc = int(df_vit_kpi_f.loc[df_vit_kpi_f["sexo"] == "Masculino", "total_vitimas"].sum())
+        pct_masc = 100.0 * safe_div(vit_masc, total_vit_f)
+
+        df_faixa_kpi = (
+            df_vit_kpi_f.groupby("faixa_etaria", as_index=False)
+            .agg(v=("total_vitimas", "sum"), g=("em_acidente_grave_fatal", "sum"))
         )
-        df_vit_periodo = df_vit[(df_vit["ano"] >= ano_ini) & (df_vit["ano"] <= ano_fim)].copy()
-    else:
-        scope_bar(
-            "Histórico Consolidado Completo",
-            "Reprocesse gold.perfil_vitimas com a coluna ano para ativar o recorte dinâmico por período nesta aba.",
-            kind="warn",
+        df_faixa_kpi["taxa"] = 100.0 * df_faixa_kpi["g"] / df_faixa_kpi["v"].where(df_faixa_kpi["v"] > 0)
+        faixa_top_vuln = df_faixa_kpi.dropna(subset=["taxa"]).sort_values("taxa", ascending=False).iloc[0]
+        faixa_lbl = str(faixa_top_vuln["faixa_etaria"]).replace(" A ", " a ").replace(" +", "+")
+
+        df_papel_kpi = (
+            df_vit_kpi_f.groupby("papel_vitima", as_index=False)
+            .agg(v=("total_vitimas", "sum"), g=("em_acidente_grave_fatal", "sum"))
         )
-        df_vit_periodo = df_vit.copy()
+        df_papel_kpi["taxa"] = 100.0 * df_papel_kpi["g"] / df_papel_kpi["v"].where(df_papel_kpi["v"] > 0)
+        papel_top_sev = df_papel_kpi.dropna(subset=["taxa"]).sort_values("taxa", ascending=False).iloc[0]
+
+        vk1, vk2, vk3 = st.columns(3)
+        with vk1:
+            kpi_box(
+                "Total de Vítimas",
+                fmt_int(total_vit_f),
+                pill=f"{fmt_dec(pct_masc, 1)}% masculino",
+                pill_class="pill-blue",
+                sub=f"{fmt_dec(taxa_vit_grav, 1)}% em graves/fatais",
+                accent="primary",
+            )
+        with vk2:
+            kpi_box(
+                "Faixa Mais Vulnerável",
+                f"{faixa_lbl} anos",
+                pill=f"{fmt_dec(faixa_top_vuln['taxa'], 1)}% graves/fatais",
+                pill_class="pill-red",
+                sub=f"{fmt_int(faixa_top_vuln['g'])} de {fmt_int(faixa_top_vuln['v'])} vítimas",
+                accent="danger",
+                text_value=True,
+            )
+        with vk3:
+            kpi_box(
+                "Papel Mais Severo",
+                str(papel_top_sev["papel_vitima"]),
+                pill=f"{fmt_dec(papel_top_sev['taxa'], 1)}% graves/fatais",
+                pill_class="pill-amber",
+                sub=f"{fmt_int(papel_top_sev['g'])} de {fmt_int(papel_top_sev['v'])} vítimas",
+                accent="amber",
+                text_value=True,
+            )
 
     with st.container(border=True):
-        papeis_validos = [str(p) for p in sorted(df_vit["papel_vitima"].dropna().unique())]
         papeis_sel = st.multiselect(
             "Filtrar por papel da vítima no trânsito",
             options=papeis_validos,
-            default=[p for p in papeis_validos if p != "Não informado"],
+            default=default_papeis,
+            key="papeis_vitima_sel",
         )
 
     st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
@@ -3418,7 +3539,7 @@ with tab_vitimas:
         col_v1, col_v2 = st.columns(2)
 
         with col_v1:
-            with st.container(border=True):
+            with bordered_card():
                 card_head("Volume de vítimas por faixa etária", "Total de vítimas registradas por sexo")
                 fig_vol_vit = px.bar(
                     df_demo,
@@ -3436,7 +3557,7 @@ with tab_vitimas:
                 show_chart(fig_vol_vit)
 
         with col_v2:
-            with st.container(border=True):
+            with bordered_card():
                 card_head("Vulnerabilidade por idade", "% de vítimas envolvidas em acidentes graves ou fatais")
                 fig_grav_vit = px.bar(
                     df_demo,
