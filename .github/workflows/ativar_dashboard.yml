@@ -2,8 +2,8 @@ name: Manter Streamlit Ativo
 
 on:
   schedule:
-    # Roda a cada 6 horas (às 00h, 06h, 12h e 18h UTC)
-    - cron: '0 */6 * * *'
+    # Roda a cada 6 horas (às 00h, 08h, 16h UTC)
+    - cron: '0 */8 * * *'
   workflow_dispatch: # Permite testar manualmente com um clique
 
 jobs:
